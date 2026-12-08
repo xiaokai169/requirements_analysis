@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import https from 'node:https'
+import { basename, join } from 'node:path'
 
 /**
  * 一条命令发版（参照 deploye 的发布方式）：
@@ -48,6 +49,140 @@ function capture(command, commandArgs) {
   })
   if (result.status !== 0) throw new Error(`${command} 执行失败`)
   return (result.stdout ?? '').trim()
+}
+
+/** 文件大小展示 */
+function formatBytes(bytes) {
+  if (!bytes) return '0B'
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`
+}
+
+/** 上传进度：终端里单行刷新，非终端每 10% 打一行 */
+function createProgress(label, total) {
+  const width = 32
+  let lastPercent = -1
+  let lastAt = 0
+
+  return {
+    update(sent) {
+      const percent = total > 0 ? Math.min(100, Math.floor((sent / total) * 100)) : 0
+      const now = Date.now()
+      if (percent === lastPercent && now - lastAt < 200) return
+      if (percent === lastPercent && !process.stdout.isTTY) return
+
+      lastPercent = percent
+      lastAt = now
+      const filled = Math.round((percent / 100) * width)
+      const bar = `${'█'.repeat(filled)}${'░'.repeat(width - filled)}`
+      const line = `  ${label} [${bar}] ${String(percent).padStart(3)}%  ${formatBytes(sent)} / ${formatBytes(total)}`
+
+      if (process.stdout.isTTY) {
+        process.stdout.write(`\r${line}`)
+      } else if (percent % 10 === 0) {
+        console.log(line)
+      }
+    },
+    finish() {
+      if (process.stdout.isTTY) process.stdout.write('\n')
+    }
+  }
+}
+
+/** 上传单个文件到 GitHub Release，实时输出进度 */
+function uploadAsset({ repo, releaseId, file, token }) {
+  return new Promise((resolve, reject) => {
+    const name = basename(file)
+    const size = statSync(file).size
+    const progress = createProgress(name, size)
+
+    const request = https.request(
+      {
+        method: 'POST',
+        hostname: 'uploads.github.com',
+        path: `/repos/${repo}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
+        headers: {
+          Authorization: `token ${token}`,
+          'Content-Type': 'application/octet-stream',
+          'Content-Length': size,
+          'User-Agent': 'requirement-translator-release'
+        }
+      },
+      (response) => {
+        let body = ''
+        response.on('data', (chunk) => {
+          body += chunk
+        })
+        response.on('end', () => {
+          progress.finish()
+          if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
+            console.log(`  ✓ ${name}`)
+            resolve(body)
+          } else {
+            reject(new Error(`上传 ${name} 失败（HTTP ${response.statusCode}）：${body.slice(0, 200)}`))
+          }
+        })
+      }
+    )
+
+    request.on('error', (error) => {
+      progress.finish()
+      reject(error)
+    })
+
+    const stream = createReadStream(file)
+    let sent = 0
+    stream.on('data', (chunk) => {
+      sent += chunk.length
+      progress.update(sent)
+    })
+    stream.on('error', reject)
+    stream.pipe(request)
+  })
+}
+
+/** 列出 Release 已有资产 */
+function listReleaseAssets(repo, releaseId) {
+  try {
+    const raw = capture('gh', [
+      'api',
+      `repos/${repo}/releases/${releaseId}/assets`,
+      '--jq',
+      '.[] | "\\(.id)\\t\\(.name)"'
+    ])
+    return raw
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => {
+        const [id, name] = line.split('\t')
+        return { id, name }
+      })
+  } catch {
+    return []
+  }
+}
+
+/** 上传全部资产：同名先删后传，等价于 gh release upload --clobber */
+async function uploadAssets(repo, tag, files) {
+  const token = process.env.GH_TOKEN || capture('gh', ['auth', 'token'])
+  if (!token) fail('未找到 GitHub Token，无法上传资产')
+
+  const releaseId = capture('gh', ['api', `repos/${repo}/releases/tags/${tag}`, '--jq', '.id'])
+  const existing = listReleaseAssets(repo, releaseId)
+
+  for (const file of files) {
+    const name = basename(file)
+    const duplicate = existing.find((asset) => asset.name === name)
+    if (duplicate) {
+      console.log(`\n> 覆盖已有资产 ${name}`)
+      spawnSync('gh', ['api', '-X', 'DELETE', `repos/${repo}/releases/assets/${duplicate.id}`], {
+        stdio: 'ignore'
+      })
+    } else {
+      console.log(`\n> 上传 ${name}`)
+    }
+    await uploadAsset({ repo, releaseId, file, token })
+  }
 }
 
 /** 计算下一个版本号 */
@@ -174,15 +309,32 @@ if (existingTags.includes(tag)) {
 const assets = [exe, latest]
 if (existsSync(blockmap)) assets.push(blockmap)
 
-run('上传安装包与更新元数据', 'gh', [
+// 上传阶段用自研实现，带实时进度条；gh release upload 不输出可读进度
+console.log('\n> 上传安装包与更新元数据')
+try {
+  await uploadAssets(repo, tag, assets)
+} catch (error) {
+  fail(`上传失败：${error instanceof Error ? error.message : String(error)}`)
+}
+
+// 上传后确认每个资产都挂到了 Release 上
+const uploadedNames = capture('gh', [
   'release',
-  'upload',
+  'view',
   tag,
   '--repo',
   repo,
-  '--clobber',
-  ...assets
+  '--json',
+  'assets',
+  '--jq',
+  '.assets[].name'
 ])
+  .split(/\r?\n/)
+  .filter(Boolean)
+for (const file of assets) {
+  const name = basename(file)
+  if (!uploadedNames.includes(name)) fail(`资产未出现在 Release 中：${name}`)
+}
 
 console.log(
   `\n✓ 已发布 ${tag}：https://github.com/${repo}/releases/tag/${tag}\n` +
