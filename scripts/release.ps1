@@ -10,10 +10,15 @@
 param(
   [ValidateSet('patch', 'minor', 'major')]
   [string]$Bump = 'patch',
+  # 不递增版本，直接用当前版本重新打包/发布（用于上次发版中断后续传）
+  [switch]$NoBump,
   [switch]$DryRun
 )
 
-$ErrorActionPreference = 'Stop'
+# 注意：不能用 Stop。gh / git 把提示信息写到 stderr，Stop 模式会把它当成
+# 终止错误（例如 gh release view 查询不存在的 tag），导致脚本中途被中断。
+# 这里统一改用退出码判断每一步是否成功。
+$ErrorActionPreference = 'Continue'
 
 # 切到仓库根目录，保证 npm / git / gh 都在正确位置执行
 $root = Split-Path $PSScriptRoot -Parent
@@ -31,13 +36,16 @@ $current = $pkg.version
 $nums = @($current.Split('.') | ForEach-Object { [int]$_ })
 if ($nums.Count -lt 3) { throw "版本号格式不正确：$current" }
 
-switch ($Bump) {
-  'major' { $nums[0]++; $nums[1] = 0; $nums[2] = 0 }
-  'minor' { $nums[1]++; $nums[2] = 0 }
-  default { $nums[2]++ }
+if ($NoBump) {
+  $next = $current
+} else {
+  switch ($Bump) {
+    'major' { $nums[0]++; $nums[1] = 0; $nums[2] = 0 }
+    'minor' { $nums[1]++; $nums[2] = 0 }
+    default { $nums[2]++ }
+  }
+  $next = "$($nums[0]).$($nums[1]).$($nums[2])"
 }
-
-$next = "$($nums[0]).$($nums[1]).$($nums[2])"
 $tag = "v$next"
 $asset = "dist/$($pkg.name)-$next-x64.exe"
 
@@ -47,24 +55,29 @@ if ($DryRun) {
 }
 
 # ---------- 2. 递增版本 ----------
-if (-not $DryRun) {
+if (-not $NoBump -and -not $DryRun) {
   Step "更新 package.json 与 package-lock.json 的版本号"
   npm version $next --no-git-tag-version --allow-same-version | Out-Null
   if ($LASTEXITCODE -ne 0) { throw '版本号更新失败' }
 }
 
 # ---------- 3. 单测 + 打包 ----------
-Step '运行单元测试'
-if (-not $DryRun) {
-  npx vitest run
-  if ($LASTEXITCODE -ne 0) { throw '单元测试未通过，已中止发版' }
-}
+$reuseAsset = $NoBump -and (Test-Path $asset)
+if ($reuseAsset) {
+  Step "续发模式：复用已有安装包 $asset"
+} else {
+  Step '运行单元测试'
+  if (-not $DryRun) {
+    npx vitest run
+    if ($LASTEXITCODE -ne 0) { throw '单元测试未通过，已中止发版' }
+  }
 
-Step '打包 Windows 安装包'
-if (-not $DryRun) {
-  npm run build:win
-  if ($LASTEXITCODE -ne 0) { throw '打包失败，已中止发版' }
-  if (-not (Test-Path $asset)) { throw "没有找到安装包：$asset" }
+  Step '打包 Windows 安装包'
+  if (-not $DryRun) {
+    npm run build:win
+    if ($LASTEXITCODE -ne 0) { throw '打包失败，已中止发版' }
+    if (-not (Test-Path $asset)) { throw "没有找到安装包：$asset" }
+  }
 }
 
 # ---------- 4. 提交并推送 ----------
@@ -89,10 +102,12 @@ if (-not $DryRun) {
   # 说明文案用英文，避免 Windows 控制台代码页导致 gh 参数乱码
   $notes = "Release $next. Windows installer is attached below."
 
-  gh release view $tag *> $null
+  # 用 cmd 包一层判断是否已存在同名 Release，避免 gh 的 stderr 干扰 PowerShell
+  cmd /c "gh release view $tag --json tagName >nul 2>&1"
   if ($LASTEXITCODE -eq 0) {
     Write-Host "已存在同名 Release，先删除以便重新发布" -ForegroundColor Yellow
     gh release delete $tag --yes --cleanup-tag
+    if ($LASTEXITCODE -ne 0) { throw '删除旧的 Release 失败' }
   }
 
   gh release create $tag $asset --title $tag --notes $notes
