@@ -1,0 +1,40 @@
+appId: com.diagrammind.app
+productName: 需求转译台
+copyright: Copyright © 2026 DiagramMind
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+
+asar: true
+compression: maximum
+
+win:
+  # 可执行文件名保持英文，避免中文路径兼容问题
+  executableName: RequirementTranslator
+  # 当前环境 rcedit 写入大体积 exe 会被实时防护锁定，先跳过版本信息注入
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${name}-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 需求转译台
+  deleteAppDataOnUninstall: false
+
+electronDist: node_modules/electron/dist
+
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/

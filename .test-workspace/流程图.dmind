@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "doc_39e7f18840fc",
+    "title": "流程图",
+    "diagramType": "flowchart",
+    "createdAt": "2026-11-30T04:00:48.106Z",
+    "updatedAt": "2026-11-30T05:17:07.493Z",
+    "tags": []
+  },
+  "layout": {
+    "direction": "TB",
+    "algorithm": "dagre",
+    "options": {
+      "rankSep": 90,
+      "nodeSep": 50
+    },
+    "theme": "dark",
+    "background": "grid"
+  },
+  "nodes": [
+    {
+      "id": "node_e31665f2ee10",
+      "type": "start",
+      "position": {
+        "x": -58,
+        "y": 39
+      },
+      "size": {
+        "width": 120,
+        "height": 46
+      },
+      "label": "开始"
+    },
+    {
+      "id": "node_b798e645ddf9",
+      "type": "decision",
+      "position": {
+        "x": 145,
+        "y": 176
+      },
+      "size": {
+        "width": 160,
+        "height": 90
+      },
+      "label": "参数合法？"
+    },
+    {
+      "id": "node_03a09e1d48af",
+      "type": "process",
+      "position": {
+        "x": 40,
+        "y": 356
+      },
+      "size": {
+        "width": 160,
+        "height": 60
+      },
+      "label": "创建订单"
+    },
+    {
+      "id": "node_78c73dbfa846",
+      "type": "process",
+      "position": {
+        "x": 250,
+        "y": 356
+      },
+      "size": {
+        "width": 160,
+        "height": 60
+      },
+      "label": "返回错误"
+    },
+    {
+      "id": "node_4e88136c725b",
+      "type": "end",
+      "position": {
+        "x": 165,
+        "y": 506
+      },
+      "size": {
+        "width": 120,
+        "height": 46
+      },
+      "label": "结束"
+    },
+    {
+      "id": "node_0502f3518195",
+      "type": "process",
+      "position": {
+        "x": -163,
+        "y": 235
+      },
+      "size": {
+        "width": 170,
+        "height": 60
+      },
+      "label": ""
+    },
+    {
+      "id": "node_29ebfebe05d5",
+      "type": "process",
+      "position": {
+        "x": 114,
+        "y": 8
+      },
+      "size": {
+        "width": 170,
+        "height": 60
+      },
+      "label": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_0499282cbe73",
+      "source": "node_e31665f2ee10",
+      "target": "node_b798e645ddf9",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal"
+    },
+    {
+      "id": "edge_5daba415f5d7",
+      "source": "node_b798e645ddf9",
+      "target": "node_03a09e1d48af",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal",
+      "label": "是"
+    },
+    {
+      "id": "edge_30d5fe835d63",
+      "source": "node_b798e645ddf9",
+      "target": "node_78c73dbfa846",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal",
+      "label": "否"
+    },
+    {
+      "id": "edge_b7aec0213b0f",
+      "source": "node_03a09e1d48af",
+      "target": "node_4e88136c725b",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal"
+    },
+    {
+      "id": "edge_3c40828e8647",
+      "source": "node_78c73dbfa846",
+      "target": "node_4e88136c725b",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal"
+    },
+    {
+      "id": "edge_36f763c09d58",
+      "source": "node_0502f3518195",
+      "target": "node_e31665f2ee10",
+      "relation": "default",
+      "arrow": "end",
+      "pathType": "orthogonal",
+      "sourceHandle": "top",
+      "targetHandle": "bottom"
+    }
+  ],
+  "groups": [],
+  "extension": {},
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

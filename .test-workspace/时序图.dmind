@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "doc_a8ed5b9f318d",
+    "title": "时序图",
+    "diagramType": "sequence",
+    "createdAt": "2026-11-30T05:17:11.704Z",
+    "updatedAt": "2026-11-30T05:17:25.844Z",
+    "tags": []
+  },
+  "layout": {
+    "direction": "TB",
+    "algorithm": "none",
+    "options": {
+      "rankSep": 90,
+      "nodeSep": 50
+    },
+    "theme": "dark",
+    "background": "grid"
+  },
+  "nodes": [
+    {
+      "id": "node_938960a90f71",
+      "type": "participant",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "width": 140,
+        "height": 56
+      },
+      "label": "客户端"
+    },
+    {
+      "id": "node_c7660dcacb2a",
+      "type": "participant",
+      "position": {
+        "x": 240,
+        "y": 0
+      },
+      "size": {
+        "width": 140,
+        "height": 56
+      },
+      "label": "网关"
+    },
+    {
+      "id": "node_9d5e4cee3e29",
+      "type": "participant",
+      "position": {
+        "x": 480,
+        "y": 0
+      },
+      "size": {
+        "width": 140,
+        "height": 56
+      },
+      "label": "认证服务"
+    },
+    {
+      "id": "node_2e33ca1b07ba",
+      "type": "participant",
+      "position": {
+        "x": 94,
+        "y": 92
+      },
+      "size": {
+        "width": 140,
+        "height": 56
+      },
+      "label": ""
+    }
+  ],
+  "edges": [],
+  "groups": [],
+  "extension": {
+    "sequence": {
+      "messages": [
+        {
+          "id": "msg_22be3dd825d2",
+          "from": "node_938960a90f71",
+          "to": "node_c7660dcacb2a",
+          "text": "POST /login",
+          "kind": "sync"
+        },
+        {
+          "id": "msg_bf7a55270c3a",
+          "from": "node_c7660dcacb2a",
+          "to": "node_9d5e4cee3e29",
+          "text": "转发登录请求",
+          "kind": "sync"
+        },
+        {
+          "id": "msg_8e4115d59f96",
+          "from": "node_9d5e4cee3e29",
+          "to": "node_c7660dcacb2a",
+          "text": "JWT Token",
+          "kind": "return"
+        },
+        {
+          "id": "msg_d3abb4dd85c3",
+          "from": "node_c7660dcacb2a",
+          "to": "node_938960a90f71",
+          "text": "200 OK",
+          "kind": "return"
+        }
+      ]
+    }
+  },
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

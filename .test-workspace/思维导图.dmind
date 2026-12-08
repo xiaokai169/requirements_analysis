@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "id": "doc_7ccbd7e105c2",
+    "title": "思维导图",
+    "diagramType": "mindmap",
+    "createdAt": "2026-11-30T05:33:35.648Z",
+    "updatedAt": "2026-11-30T05:33:42.909Z",
+    "tags": []
+  },
+  "layout": {
+    "direction": "LR",
+    "algorithm": "tree",
+    "options": {
+      "rankSep": 90,
+      "nodeSep": 50
+    },
+    "theme": "dark",
+    "background": "dots"
+  },
+  "nodes": [
+    {
+      "id": "node_72d8820eeaa0",
+      "type": "topic",
+      "position": {
+        "x": -93,
+        "y": 239
+      },
+      "size": {
+        "width": 180,
+        "height": 56
+      },
+      "label": "产品需求"
+    },
+    {
+      "id": "node_1dfe89ee6695",
+      "type": "branch",
+      "position": {
+        "x": 320,
+        "y": 60
+      },
+      "size": {
+        "width": 160,
+        "height": 44
+      },
+      "label": "用户管理"
+    },
+    {
+      "id": "node_c39901a0f272",
+      "type": "branch",
+      "position": {
+        "x": 320,
+        "y": 170
+      },
+      "size": {
+        "width": 160,
+        "height": 44
+      },
+      "label": "订单中心"
+    },
+    {
+      "id": "node_b65d6f8b7f35",
+      "type": "branch",
+      "position": {
+        "x": 320,
+        "y": 280
+      },
+      "size": {
+        "width": 160,
+        "height": 44
+      },
+      "label": "支付结算"
+    },
+    {
+      "id": "node_d5d89eba679b",
+      "type": "branch",
+      "position": {
+        "x": 320,
+        "y": 390
+      },
+      "size": {
+        "width": 160,
+        "height": 44
+      },
+      "label": "数据报表"
+    },
+    {
+      "id": "node_368ad7061f3a",
+      "type": "branch",
+      "position": {
+        "x": 165,
+        "y": 224
+      },
+      "size": {
+        "width": 160,
+        "height": 48
+      },
+      "label": ""
+    },
+    {
+      "id": "node_b9118a33505c",
+      "type": "branch",
+      "position": {
+        "x": 124,
+        "y": 229
+      },
+      "size": {
+        "width": 160,
+        "height": 48
+      },
+      "label": ""
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_95e93eea9aba",
+      "source": "node_72d8820eeaa0",
+      "target": "node_1dfe89ee6695",
+      "relation": "default",
+      "arrow": "none",
+      "pathType": "bezier"
+    },
+    {
+      "id": "edge_15070eca0cfe",
+      "source": "node_72d8820eeaa0",
+      "target": "node_c39901a0f272",
+      "relation": "default",
+      "arrow": "none",
+      "pathType": "bezier"
+    },
+    {
+      "id": "edge_ef06fb14aa0c",
+      "source": "node_72d8820eeaa0",
+      "target": "node_b65d6f8b7f35",
+      "relation": "default",
+      "arrow": "none",
+      "pathType": "bezier"
+    },
+    {
+      "id": "edge_0abb72434a79",
+      "source": "node_72d8820eeaa0",
+      "target": "node_d5d89eba679b",
+      "relation": "default",
+      "arrow": "none",
+      "pathType": "bezier"
+    }
+  ],
+  "groups": [],
+  "extension": {},
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

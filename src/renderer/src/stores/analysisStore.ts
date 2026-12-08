@@ -1,0 +1,337 @@
+import { create } from 'zustand'
+import type {
+  AnalysisRecord,
+  AnalysisStreamEvent,
+  ChatMessage,
+  ChatStreamEvent,
+  RequirementInput
+} from '@shared/requirement/types'
+import type { HistorySummary } from '@shared/settings'
+import { useUIStore } from './uiStore'
+
+type RunStatus = 'idle' | 'running' | 'done' | 'error'
+
+interface AnalysisState {
+  status: RunStatus
+  stage: string
+  received: number
+  current: AnalysisRecord | null
+  errorMessage: string | null
+  requestId: string | null
+  history: HistorySummary[]
+  lastInput: RequirementInput | null
+
+  /** 多轮对话 */
+  messages: ChatMessage[]
+  chatStatus: 'idle' | 'running'
+  chatStage: string
+  chatReceived: number
+  chatRequestId: string | null
+
+  /** 原型说明生成状态 */
+  prototypeStatus: 'idle' | 'running'
+
+  start: (input: RequirementInput) => Promise<void>
+  cancel: () => void
+  handleEvent: (event: AnalysisStreamEvent) => void
+  loadHistory: () => Promise<void>
+  openRecord: (id: string) => Promise<void>
+  removeRecord: (id: string) => Promise<void>
+  clearHistory: () => Promise<void>
+  reset: () => void
+  /** 新建分析：彻底清空上一次的输入与上下文，避免带到新项目 */
+  newAnalysis: () => void
+
+  sendMessage: (text: string) => Promise<void>
+  cancelChat: () => void
+  handleChatEvent: (event: ChatStreamEvent) => void
+  /** 生成页面说明型原型 */
+  generatePrototype: () => Promise<void>
+}
+
+export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
+  status: 'idle',
+  stage: '',
+  received: 0,
+  current: null,
+  errorMessage: null,
+  requestId: null,
+  history: [],
+  lastInput: null,
+  messages: [],
+  chatStatus: 'idle',
+  chatStage: '',
+  chatReceived: 0,
+  chatRequestId: null,
+  prototypeStatus: 'idle',
+
+  start: async (input) => {
+    const requestId = crypto.randomUUID()
+    set({
+      requestId,
+      status: 'running',
+      stage: '正在准备',
+      received: 0,
+      errorMessage: null,
+      current: null,
+      lastInput: input,
+      messages: [],
+      chatStatus: 'idle',
+      chatStage: '',
+      chatReceived: 0,
+      chatRequestId: null,
+      prototypeStatus: 'idle'
+    })
+
+    try {
+      const result = await window.agent.requirement.analyze(input, requestId)
+      if (!result.started) {
+        set({ status: 'error', errorMessage: result.error ?? '无法发起分析' })
+      }
+    } catch (error) {
+      set({ status: 'error', errorMessage: (error as Error).message })
+    }
+  },
+
+  cancel: () => {
+    const { requestId } = get()
+    if (requestId) window.agent.requirement.cancel(requestId)
+    set({ status: 'idle', stage: '', requestId: null })
+  },
+
+  handleEvent: (event) => {
+    const { requestId } = get()
+    if (event.requestId !== requestId) return
+
+    switch (event.type) {
+      case 'start':
+        set({ status: 'running', stage: '正在准备' })
+        break
+      case 'stage':
+        set({ stage: event.stage })
+        break
+      case 'delta':
+        set((s) => ({ received: s.received + event.text.length }))
+        break
+      case 'done':
+        set({
+          status: 'done',
+          current: event.record,
+          requestId: null,
+          stage: '',
+          received: 0,
+          messages: event.record.messages ?? []
+        })
+        get().loadHistory()
+        break
+      case 'error':
+        set({
+          status: 'error',
+          errorMessage: event.message,
+          requestId: null,
+          stage: ''
+        })
+        break
+    }
+  },
+
+  loadHistory: async () => {
+    const history = await window.agent.history.list()
+    set({ history })
+  },
+
+  openRecord: async (id) => {
+    const record = await window.agent.history.get(id)
+    if (!record) {
+      useUIStore.getState().toast('error', '记录不存在')
+      return
+    }
+    set({
+      current: record,
+      status: 'done',
+      errorMessage: null,
+      lastInput: record.input,
+      messages: record.messages ?? [],
+      chatStatus: 'idle',
+      chatStage: '',
+      chatReceived: 0,
+      prototypeStatus: 'idle'
+    })
+  },
+
+  removeRecord: async (id) => {
+    await window.agent.history.remove(id)
+    const { current } = get()
+    if (current?.id === id) set({ current: null, status: 'idle' })
+    await get().loadHistory()
+  },
+
+  clearHistory: async () => {
+    await window.agent.history.clear()
+    set({ history: [], current: null, status: 'idle' })
+  },
+
+  reset: () =>
+    set({
+      status: 'idle',
+      current: null,
+      errorMessage: null,
+      stage: '',
+      received: 0,
+      messages: [],
+      chatStatus: 'idle',
+      chatStage: '',
+      chatReceived: 0,
+      chatRequestId: null,
+      prototypeStatus: 'idle'
+    }),
+
+  newAnalysis: () =>
+    set({
+      status: 'idle',
+      current: null,
+      errorMessage: null,
+      stage: '',
+      received: 0,
+      requestId: null,
+      // 关键：清掉上次输入，输入页才不会带入上一个项目的原文、上下文与项目目录
+      lastInput: null,
+      messages: [],
+      chatStatus: 'idle',
+      chatStage: '',
+      chatReceived: 0,
+      chatRequestId: null,
+      prototypeStatus: 'idle'
+    }),
+
+  /** 发送一轮对话 */
+  sendMessage: async (text) => {
+    const { current, messages, chatStatus } = get()
+    if (!current?.analysis || !text.trim() || chatStatus === 'running') return
+
+    const history = messages.slice(-10).map((message) => ({
+      role: message.role,
+      content: message.content
+    }))
+
+    const localUser: ChatMessage = {
+      id: `local_${Date.now()}`,
+      role: 'user',
+      content: text.trim(),
+      createdAt: new Date().toISOString()
+    }
+
+    const requestId = crypto.randomUUID()
+    set({
+      chatRequestId: requestId,
+      chatStatus: 'running',
+      chatStage: '正在理解你的问题',
+      chatReceived: 0,
+      messages: [...messages, localUser]
+    })
+
+    try {
+      const result = await window.agent.requirement.chat(
+        {
+          recordId: current.id,
+          message: text.trim(),
+          history,
+          analysis: current.analysis,
+          input: current.input
+        },
+        requestId
+      )
+      if (!result.started) {
+        set({ chatStatus: 'idle', chatRequestId: null })
+        useUIStore.getState().toast('error', '无法发起对话', result.error)
+      }
+    } catch (error) {
+      set({ chatStatus: 'idle', chatRequestId: null })
+      useUIStore.getState().toast('error', '对话失败', (error as Error).message)
+    }
+  },
+
+  cancelChat: () => {
+    const { chatRequestId } = get()
+    if (chatRequestId) window.agent.requirement.cancelChat(chatRequestId)
+    set({ chatStatus: 'idle', chatRequestId: null, chatStage: '' })
+  },
+
+  handleChatEvent: (event) => {
+    const { chatRequestId, current } = get()
+    if (event.requestId !== chatRequestId) return
+
+    if (event.type === 'start') {
+      set({ chatStatus: 'running', chatStage: '正在理解你的问题' })
+      return
+    }
+    if (event.type === 'stage') {
+      set({ chatStage: event.stage })
+      return
+    }
+    if (event.type === 'delta') {
+      set((s) => ({ chatReceived: s.chatReceived + event.text.length }))
+      return
+    }
+    if (event.type === 'error') {
+      set({ chatStatus: 'idle', chatRequestId: null, chatStage: '' })
+      useUIStore.getState().toast('error', '对话没有完成', event.message)
+      return
+    }
+
+    // done
+    const result = event.result
+    const revised = result.status === 'revised' && result.analysis
+    set({
+      chatStatus: 'idle',
+      chatRequestId: null,
+      chatStage: '',
+      chatReceived: 0,
+      messages: result.messages,
+      current:
+        current && revised
+          ? {
+              ...current,
+              analysis: result.analysis,
+              issues: result.issues ?? current.issues,
+              markdown: result.markdown ?? current.markdown,
+              diagrams: result.diagrams ?? current.diagrams,
+              // 分析改过之后旧原型不再对应
+              prototype: undefined,
+              messages: result.messages
+            }
+          : current
+            ? { ...current, messages: result.messages }
+            : current
+    })
+
+    if (revised) {
+      useUIStore.getState().toast('success', '分析已按你的要求更新')
+    } else if (result.status === 'insufficient') {
+      useUIStore.getState().toast('info', '还需要补充一些信息')
+    }
+    get().loadHistory()
+  },
+
+  /** 生成原型说明：同步等待，成功后把结果写回当前记录 */
+  generatePrototype: async () => {
+    const { current, prototypeStatus } = get()
+    if (!current?.analysis || prototypeStatus === 'running') return
+
+    set({ prototypeStatus: 'running' })
+    try {
+      const result = await window.agent.requirement.generatePrototype(current.id)
+      if (!result.ok || !result.record) {
+        set({ prototypeStatus: 'idle' })
+        useUIStore.getState().toast('error', '原型生成失败', result.error)
+        return
+      }
+      set({ current: result.record, prototypeStatus: 'idle' })
+      useUIStore.getState().toast('success', '原型说明已生成')
+      get().loadHistory()
+    } catch (error) {
+      set({ prototypeStatus: 'idle' })
+      useUIStore.getState().toast('error', '原型生成失败', (error as Error).message)
+    }
+  }
+}))
