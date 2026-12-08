@@ -2,6 +2,7 @@ import type {
   ChatRequest,
   Depth,
   ProjectSummary,
+  PrototypeSpec,
   RequirementAnalysis,
   RequirementInput
 } from '@shared/requirement/types'
@@ -534,4 +535,43 @@ ${JSON.stringify(analysis, null, 2)}
 \`\`\`
 ${raw ? `\n## 需求原文\n${raw}\n` : ''}
 请按系统要求输出原型说明 JSON。`
+}
+
+// ---------- HTML 原型 ----------
+
+/** 生成 HTML 原型的系统提示词 */
+export function buildPrototypeHtmlSystemPrompt(): string {
+  return `你是资深产品原型设计师。根据用户已确认的需求分析，输出一个可以直接在浏览器打开的单文件 HTML 原型。
+
+## 输出要求（必须严格遵守）
+- 只输出 HTML 源码：从 <!DOCTYPE html> 开始，到 </html> 结束
+- 不要 markdown 代码块、不要任何解释文字、不要用省略号省掉内容
+
+## 实现要求
+- 单文件、完全离线：CSS 写在 <style> 里，交互写在 <script> 里；禁止引用外部 CDN、图片、字体、框架
+- 覆盖 1-3 个核心页面：用顶部导航或标签切换 <section>，默认展示主操作页
+- 页面内容必须来自需求分析：字段名、按钮文案、状态都要对应，禁止新增分析里没有的功能
+- 用有真实感的假数据填充列表与表单，让页面看起来可以直接点
+- 交互：按钮点击要有反馈（切换页面、弹出对话框、Toast 提示都可以）；空态与加载态可用静态样式展示
+- 视觉：简洁现代，浅色背景，圆角卡片，主色 #2563eb，正文 13-14px，使用中文系统字体栈
+- 总长度控制在 600 行以内：宁可少一个页面、少几条假数据，也绝不能写到一半被截断`
+}
+
+/** 生成 HTML 原型的用户消息：附上分析结果与已生成的页面说明 */
+export function buildPrototypeHtmlUserMessage(
+  analysis: RequirementAnalysis,
+  input?: RequirementInput,
+  spec?: PrototypeSpec
+): string {
+  const raw = input?.raw_requirement?.trim()
+  const specBlock = spec
+    ? `\n## 已确认的页面说明\n\`\`\`json\n${JSON.stringify(spec, null, 2)}\n\`\`\`\n`
+    : ''
+
+  return `## 已确认的需求分析
+\`\`\`json
+${JSON.stringify(analysis, null, 2)}
+\`\`\`
+${specBlock}${raw ? `\n## 需求原文\n${raw}\n` : ''}
+请输出单文件 HTML 原型。`
 }

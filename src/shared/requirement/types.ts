@@ -221,6 +221,21 @@ export interface PrototypeSpec {
   pages: PrototypePage[]
 }
 
+/** 已生成的 HTML 原型文件：可直接用默认浏览器打开 */
+export interface PrototypeHtmlFile {
+  filePath: string
+  createdAt: string
+  /** 生成时覆盖的页面数 */
+  pageCount: number
+}
+
+/** 原型相关操作的统一返回结构 */
+export interface PrototypeActionResult {
+  ok: boolean
+  error?: string
+  filePath?: string
+}
+
 /** 信息不足时返回的追问项 */
 export interface MissingInfo {
   field: string
@@ -352,6 +367,8 @@ export interface AnalysisRecord {
   diagrams?: DiagramSpec[]
   /** 页面说明型原型（分析完成后按需生成） */
   prototype?: PrototypeSpec
+  /** HTML 原型文件，可用默认浏览器打开 */
+  prototypeHtml?: PrototypeHtmlFile
 }
 
 /** 模型一次返回的包裹结构 */

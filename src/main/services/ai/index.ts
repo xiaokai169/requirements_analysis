@@ -1,4 +1,7 @@
-import { net, type WebContents } from 'electron'
+import { app, net, shell, type WebContents } from 'electron'
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { MIN_REQUIREMENT_LENGTH } from '@shared/constants'
 import type {
@@ -41,6 +44,8 @@ import {
   buildChatSystemPrompt,
   buildChatUserMessage,
   buildLocalMissingForShortInput,
+  buildPrototypeHtmlSystemPrompt,
+  buildPrototypeHtmlUserMessage,
   buildPrototypeSystemPrompt,
   buildPrototypeUserMessage,
   buildRepairMessage
@@ -659,6 +664,118 @@ export async function generatePrototype(
       success: true
     } satisfies UsageRecord)
   }
+}
+
+// ---------- HTML 原型 ----------
+
+/** 从模型输出中提取完整 HTML；没有闭合标签时视为截断 */
+function extractHtml(raw: string): string | null {
+  let text = raw.trim()
+  const fence = text.match(/```(?:html)?\s*([\s\S]*?)```/i)
+  if (fence) text = fence[1].trim()
+
+  const lower = text.toLowerCase()
+  const doctype = lower.indexOf('<!doctype')
+  const start = doctype >= 0 ? doctype : lower.indexOf('<html')
+  if (start < 0) return null
+
+  const end = lower.lastIndexOf('</html>')
+  if (end < 0 || end <= start) return null
+
+  return text.slice(start, end + '</html>'.length)
+}
+
+/** 生成单文件 HTML 原型并写入用户数据目录，可用默认浏览器打开 */
+export async function generatePrototypeHtml(
+  recordId: string
+): Promise<{ ok: true; record: AnalysisRecord; filePath: string } | { ok: false; error: string }> {
+  const record = getHistory(recordId)
+  if (!record?.analysis) return { ok: false, error: '找不到对应的分析结果，可能已被删除' }
+
+  const resolved = resolveProvider()
+  if (!resolved) return { ok: false, error: '尚未配置可用的 AI 供应商，请先在设置中完成配置' }
+
+  const controller = new AbortController()
+  const startedAt = Date.now()
+
+  try {
+    const response = await streamChat({
+      protocol: resolved.config.protocol,
+      baseUrl: resolved.config.baseUrl,
+      apiKey: resolved.apiKey,
+      model: resolved.model,
+      system: buildPrototypeHtmlSystemPrompt(),
+      messages: [
+        {
+          role: 'user',
+          content: buildPrototypeHtmlUserMessage(record.analysis, record.input, record.prototype)
+        }
+      ],
+      temperature: resolved.config.temperature,
+      maxTokens: resolved.config.maxTokens,
+      timeout: resolved.config.timeout,
+      headers: resolved.config.headers,
+      signal: controller.signal,
+      onDelta: () => undefined
+    })
+
+    const html = extractHtml(response.text)
+    if (!html) {
+      return {
+        ok: false,
+        error: '模型没有返回完整 HTML（可能被截断），请调高「最大输出 Token」或重新生成'
+      }
+    }
+
+    const dir = join(app.getPath('userData'), 'prototypes')
+    await mkdir(dir, { recursive: true })
+    const safeTitle =
+      record.analysis.surface_need.replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 30) || 'prototype'
+    const filePath = join(dir, `${safeTitle}-${Date.now()}.html`)
+    await writeFile(filePath, html, 'utf-8')
+
+    const updated: AnalysisRecord = {
+      ...record,
+      prototypeHtml: {
+        filePath,
+        createdAt: new Date().toISOString(),
+        pageCount: record.prototype?.pages.length ?? 0
+      }
+    }
+    saveHistory(updated)
+    return { ok: true, record: updated, filePath }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '生成 HTML 原型失败' }
+  } finally {
+    appendUsage({
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      providerId: resolved.config.id,
+      model: resolved.model,
+      scenario: 'prototype-html',
+      inputTokens: 0,
+      outputTokens: 0,
+      durationMs: Date.now() - startedAt,
+      success: true
+    } satisfies UsageRecord)
+  }
+}
+
+/** 用系统默认浏览器打开已生成的 HTML 原型 */
+export async function openPrototypeHtml(
+  recordId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const record = getHistory(recordId)
+  const filePath = record?.prototypeHtml?.filePath
+  if (!filePath) return { ok: false, error: '还没有生成 HTML 原型' }
+
+  // 只允许打开我们自己生成的目录，避免被利用打开任意文件
+  const dir = join(app.getPath('userData'), 'prototypes')
+  if (!filePath.startsWith(dir)) return { ok: false, error: '原型文件路径无效' }
+  if (!existsSync(filePath)) return { ok: false, error: '原型文件已被删除，请重新生成' }
+
+  const error = await shell.openPath(filePath)
+  return error ? { ok: false, error } : { ok: true }
 }
 
 // ---------- 供应商测试 ----------

@@ -8,11 +8,13 @@ import {
   Download,
   FileJson,
   FileText,
+  Globe,
   LayoutTemplate,
   ListChecks,
   Loader2,
   Network,
   PencilLine,
+  RefreshCw,
   ShieldAlert,
   Table2,
   Users
@@ -33,12 +35,16 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
   const start = useAnalysisStore((s) => s.start)
   const generatePrototype = useAnalysisStore((s) => s.generatePrototype)
   const prototypeStatus = useAnalysisStore((s) => s.prototypeStatus)
+  const generatePrototypeHtml = useAnalysisStore((s) => s.generatePrototypeHtml)
+  const openPrototypeHtml = useAnalysisStore((s) => s.openPrototypeHtml)
+  const prototypeHtmlStatus = useAnalysisStore((s) => s.prototypeHtmlStatus)
   const [tab, setTab] = useState<Tab>(record.status === 'insufficient' ? 'doc' : 'doc')
   const [rawJsonOpen, setRawJsonOpen] = useState(false)
   const [supplements, setSupplements] = useState<Record<string, string>>({})
 
   const analysis = record.analysis
   const prototype = record.prototype
+  const prototypeHtml = record.prototypeHtml
   const errors = record.issues.filter((issue) => issue.level === 'error')
   const warnings = record.issues.filter((issue) => issue.level === 'warning')
 
@@ -351,7 +357,7 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
             </button>
           ))}
 
-          {/* 生成原型：分析看完后再决定要不要出页面说明 */}
+          {/* 生成原型：页面说明（先对齐结构） */}
           <button
             className="ml-auto flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-content hover:border-accent hover:text-accent disabled:opacity-50"
             disabled={prototypeStatus === 'running'}
@@ -360,6 +366,7 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
               // 只有生成成功才切过去，失败时留在当前页看提示
               if (useAnalysisStore.getState().current?.prototype) setTab('prototype')
             }}
+            title="生成页面说明：页面、区块、字段与交互"
           >
             {prototypeStatus === 'running' ? (
               <Loader2 size={12} className="animate-spin" />
@@ -372,6 +379,39 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
                 ? '重新生成原型'
                 : '生成原型'}
           </button>
+
+          {/* HTML 原型：生成单文件页面，点击直接用默认浏览器打开 */}
+          <button
+            className="flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-content hover:border-accent hover:text-accent disabled:opacity-50"
+            disabled={prototypeHtmlStatus === 'running'}
+            onClick={async () => {
+              if (prototypeHtml) await openPrototypeHtml()
+              else await generatePrototypeHtml()
+            }}
+            title={prototypeHtml ? '用默认浏览器打开' : '生成单文件 HTML 原型并用浏览器打开'}
+          >
+            {prototypeHtmlStatus === 'running' ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Globe size={12} />
+            )}
+            {prototypeHtmlStatus === 'running'
+              ? '正在生成 HTML'
+              : prototypeHtml
+                ? '打开 HTML 原型'
+                : '生成 HTML 原型'}
+          </button>
+
+          {prototypeHtml && (
+            <button
+              className="flex items-center justify-center rounded-md border border-line px-1.5 py-1 text-content-muted hover:border-accent hover:text-accent disabled:opacity-50"
+              title="重新生成 HTML 原型"
+              disabled={prototypeHtmlStatus === 'running'}
+              onClick={() => void generatePrototypeHtml()}
+            >
+              <RefreshCw size={12} />
+            </button>
+          )}
         </div>
       </div>
 

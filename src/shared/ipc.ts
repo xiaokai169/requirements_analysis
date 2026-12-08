@@ -4,6 +4,7 @@ import type {
   AnalysisStreamEvent,
   ChatRequest,
   ChatStreamEvent,
+  PrototypeActionResult,
   ReferenceFile,
   RequirementInput
 } from './requirement/types'
@@ -51,6 +52,9 @@ export const IPC = {
   referencePickFiles: 'reference:pick-files',
   // 原型说明
   prototypeGenerate: 'prototype:generate',
+  // HTML 原型
+  prototypeGenerateHtml: 'prototype:generate-html',
+  prototypeOpenHtml: 'prototype:open-html',
   // 应用更新
   updateCheck: 'update:check',
   updateDownload: 'update:download',
@@ -105,6 +109,12 @@ export interface RequirementAgentApi {
     onChatEvent(cb: (event: ChatStreamEvent) => void): () => void
     /** 生成页面说明型原型，返回更新后的记录 */
     generatePrototype(recordId: string): Promise<{ ok: boolean; record?: AnalysisRecord; error?: string }>
+    /** 生成单文件 HTML 原型，返回文件路径 */
+    generatePrototypeHtml(
+      recordId: string
+    ): Promise<PrototypeActionResult & { record?: AnalysisRecord }>
+    /** 用默认浏览器打开 HTML 原型 */
+    openPrototypeHtml(recordId: string): Promise<PrototypeActionResult>
   }
   project: {
     pickDirectory(): Promise<string | null>

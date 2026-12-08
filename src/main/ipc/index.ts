@@ -15,8 +15,10 @@ import {
   chatWithAnalysis,
   fetchModels,
   generatePrototype,
+  generatePrototypeHtml,
   getConfigState,
   listUsage,
+  openPrototypeHtml,
   removeProvider,
   saveProvider,
   setDefaultProvider,
@@ -96,6 +98,12 @@ export function registerIpc(): void {
 
   // ---------- 原型说明：基于已确认的分析生成页面说明 ----------
   ipcMain.handle(IPC.prototypeGenerate, (_event, recordId: string) => generatePrototype(recordId))
+
+  // ---------- HTML 原型：生成单文件页面，可用默认浏览器打开 ----------
+  ipcMain.handle(IPC.prototypeGenerateHtml, (_event, recordId: string) =>
+    generatePrototypeHtml(recordId)
+  )
+  ipcMain.handle(IPC.prototypeOpenHtml, (_event, recordId: string) => openPrototypeHtml(recordId))
 
   // ---------- 应用更新：检查 GitHub Releases、下载、安装 ----------
   ipcMain.handle(IPC.updateCheck, () => checkForUpdate())

@@ -30,6 +30,8 @@ interface AnalysisState {
 
   /** 原型说明生成状态 */
   prototypeStatus: 'idle' | 'running'
+  /** HTML 原型生成状态 */
+  prototypeHtmlStatus: 'idle' | 'running'
 
   start: (input: RequirementInput) => Promise<void>
   cancel: () => void
@@ -47,6 +49,10 @@ interface AnalysisState {
   handleChatEvent: (event: ChatStreamEvent) => void
   /** 生成页面说明型原型 */
   generatePrototype: () => Promise<void>
+  /** 生成单文件 HTML 原型，成功后自动用默认浏览器打开 */
+  generatePrototypeHtml: () => Promise<void>
+  /** 打开已生成的 HTML 原型 */
+  openPrototypeHtml: () => Promise<void>
 }
 
 export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
@@ -64,6 +70,7 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
   chatReceived: 0,
   chatRequestId: null,
   prototypeStatus: 'idle',
+  prototypeHtmlStatus: 'idle',
 
   start: async (input) => {
     const requestId = crypto.randomUUID()
@@ -80,7 +87,8 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
       chatStage: '',
       chatReceived: 0,
       chatRequestId: null,
-      prototypeStatus: 'idle'
+      prototypeStatus: 'idle',
+      prototypeHtmlStatus: 'idle'
     })
 
     try {
@@ -155,7 +163,8 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
       chatStatus: 'idle',
       chatStage: '',
       chatReceived: 0,
-      prototypeStatus: 'idle'
+      prototypeStatus: 'idle',
+      prototypeHtmlStatus: 'idle'
     })
   },
 
@@ -183,7 +192,8 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
       chatStage: '',
       chatReceived: 0,
       chatRequestId: null,
-      prototypeStatus: 'idle'
+      prototypeStatus: 'idle',
+      prototypeHtmlStatus: 'idle'
     }),
 
   newAnalysis: () =>
@@ -201,7 +211,8 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
       chatStage: '',
       chatReceived: 0,
       chatRequestId: null,
-      prototypeStatus: 'idle'
+      prototypeStatus: 'idle',
+      prototypeHtmlStatus: 'idle'
     }),
 
   /** 发送一轮对话 */
@@ -332,6 +343,43 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
     } catch (error) {
       set({ prototypeStatus: 'idle' })
       useUIStore.getState().toast('error', '原型生成失败', (error as Error).message)
+    }
+  },
+
+  /** 生成 HTML 原型：成功后自动用默认浏览器打开 */
+  generatePrototypeHtml: async () => {
+    const { current, prototypeHtmlStatus } = get()
+    if (!current?.analysis || prototypeHtmlStatus === 'running') return
+
+    set({ prototypeHtmlStatus: 'running' })
+    try {
+      const result = await window.agent.requirement.generatePrototypeHtml(current.id)
+      if (!result.ok || !result.record) {
+        set({ prototypeHtmlStatus: 'idle' })
+        useUIStore.getState().toast('error', 'HTML 原型生成失败', result.error)
+        return
+      }
+
+      set({ current: result.record, prototypeHtmlStatus: 'idle' })
+      useUIStore.getState().toast('success', 'HTML 原型已生成，正在用浏览器打开')
+      await window.agent.requirement.openPrototypeHtml(result.record.id)
+      get().loadHistory()
+    } catch (error) {
+      set({ prototypeHtmlStatus: 'idle' })
+      useUIStore.getState().toast('error', 'HTML 原型生成失败', (error as Error).message)
+    }
+  },
+
+  /** 用默认浏览器打开已生成的 HTML 原型 */
+  openPrototypeHtml: async () => {
+    const { current } = get()
+    if (!current) return
+
+    try {
+      const result = await window.agent.requirement.openPrototypeHtml(current.id)
+      if (!result.ok) useUIStore.getState().toast('error', '打开原型失败', result.error)
+    } catch (error) {
+      useUIStore.getState().toast('error', '打开原型失败', (error as Error).message)
     }
   }
 }))
