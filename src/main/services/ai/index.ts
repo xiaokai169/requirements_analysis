@@ -49,7 +49,7 @@ import {
 /** 正在进行的分析请求，用于取消 */
 const activeRequests = new Map<string, AbortController>()
 
-const MAX_ATTEMPTS = 2
+const MAX_ATTEMPTS = 3
 
 function send(sender: WebContents, event: AnalysisStreamEvent): void {
   if (!sender.isDestroyed()) sender.send(IPC.analyzeEvent, event)
@@ -108,7 +108,7 @@ function parseStrictly<S extends ZodTypeAny>(
 /** 解析失败时的重试指令：按错误类型给出针对性要求，避免重复踩同一个坑 */
 function buildParseRetryMessage(error: string): string {
   if (error.includes('截断')) {
-    return '上一次输出被截断。请大幅精简：每个数组不超过 5 项，每条不超过 30 字，图最多 1 张且节点不超过 10 个，在此基础上重新输出完整 JSON。'
+    return '上一次输出被截断。请大幅精简后重新输出完整 JSON：每个数组不超过 3 项、每条不超过 20 字；任务不超过 6 条；技术要点不超过 2 条；图只保留 1 张（思维导图或流程图二选一），节点不超过 8 个；其余内容一律省略。'
   }
   if (error.includes('Required')) {
     return `上一次输出缺少必填字段（${error}）。analysis 下的 12 个字段一个都不能省：requirement_type、surface_need、real_goal、ambiguities、assumptions、product_requirements、acceptance_criteria、tech_notes、tasks、hidden_work、risks、next_steps。若篇幅不够，请压缩每项字数（每条不超过 30 字、数组不超过 5 项、任务不超过 10 条），但字段必须齐全，重新输出完整 JSON。`
@@ -355,10 +355,15 @@ export async function analyzeRequirement(
     }
 
     if (!analysis) {
+      const reason = issues[0]?.message ?? '未知原因'
+      // 截断通常是 max_tokens 不够，给出可直接操作的排查建议
+      const hint = reason.includes('截断')
+        ? '。建议：在「设置 - AI 模型」里把「最大输出 Token」调高（如 16384，需模型支持），或改用「标准/简报」深度后重试'
+        : ''
       send(sender, {
         type: 'error',
         requestId,
-        message: `模型输出始终不符合契约：${issues[0]?.message ?? '未知原因'}`,
+        message: `模型输出始终不符合契约：${reason}${hint}`,
         code: 'invalid_output'
       })
       return
