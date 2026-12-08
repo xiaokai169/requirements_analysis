@@ -111,8 +111,22 @@ if (-not $DryRun) {
     if ($LASTEXITCODE -ne 0) { throw '删除旧的 Release 失败' }
   }
 
-  gh release create $tag $asset --title $tag --notes $notes
-  if ($LASTEXITCODE -ne 0) { throw 'Release 发布失败' }
+  # 直接创建正式 Release 再上传附件：Draft 在无 tag 时可能被清理，
+  # 导致上传接口 404。上传失败则回滚删除该 Release，避免留下无附件的版本。
+  gh release create $tag --title $tag --notes $notes
+  if ($LASTEXITCODE -ne 0) { throw '创建 Release 失败' }
+
+  gh release upload $tag $asset --clobber
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host '安装包上传失败，回滚删除本次 Release' -ForegroundColor Yellow
+    gh release delete $tag --yes --cleanup-tag | Out-Null
+    throw '上传安装包失败'
+  }
+
+  # 校验附件确实挂到了 Release 上，避免应用检查到新版本却没有下载地址
+  $assetName = Split-Path $asset -Leaf
+  $assets = @(gh release view $tag --json assets --jq '.assets[].name' 2>$null)
+  if (-not ($assets -contains $assetName)) { throw '安装包未出现在 Release 中，请重试' }
 }
 
 Step '完成'
