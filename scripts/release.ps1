@@ -102,9 +102,10 @@ if (-not $DryRun) {
   # 说明文案用英文，避免 Windows 控制台代码页导致 gh 参数乱码
   $notes = "Release $next. Windows installer is attached below."
 
-  # 用 cmd 包一层判断是否已存在同名 Release，避免 gh 的 stderr 干扰 PowerShell
-  cmd /c "gh release view $tag --json tagName >nul 2>&1"
-  if ($LASTEXITCODE -eq 0) {
+  # 用 release 列表判断同名 tag 是否存在：gh release view 对不存在的 tag
+  # 退出码不可靠（--json 模式下会误判为存在），列表判断更稳妥
+  $existingTags = @(gh release list --limit 200 --json tagName --jq '.[].tagName' 2>$null)
+  if ($existingTags -contains $tag) {
     Write-Host "已存在同名 Release，先删除以便重新发布" -ForegroundColor Yellow
     gh release delete $tag --yes --cleanup-tag
     if ($LASTEXITCODE -ne 0) { throw '删除旧的 Release 失败' }
