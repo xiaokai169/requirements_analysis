@@ -10,6 +10,15 @@ files:
   - out/**/*
   - package.json
 
+# 自动更新源：electron-builder 打包时会生成 latest.yml，
+# 应用端由 electron-updater 读取该文件完成检查、下载与安装
+publish:
+  provider: github
+  owner: xiaokai169
+  repo: requirements_analysis
+  # 必须是正式 Release，draft / prerelease 不会被更新端识别
+  releaseType: release
+
 asar: true
 compression: maximum
 

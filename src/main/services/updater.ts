@@ -1,84 +1,65 @@
-import { app, net } from 'electron'
-import { createWriteStream } from 'node:fs'
-import { mkdir, rm, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { app } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import type { UpdateActionResult, UpdateCheckResult, UpdateEvent, UpdateInfo } from '@shared/update'
 import { compareVersions, UPDATE_REPO } from '@shared/update'
 
-/** 已下载待安装的安装包 */
-let pendingInstall: { version: string; filePath: string } | null = null
+/**
+ * 应用更新：基于 electron-updater 读取 GitHub Release 中的 latest.yml，
+ * 由它负责版本比对、增量下载与 SHA512 校验，比自研下载更稳。
+ */
 
-/** 只允许从 GitHub 域名下载，避免被伪造的接口地址利用 */
-function isTrustedUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return (
-      parsed.protocol === 'https:' &&
-      (parsed.hostname === 'github.com' ||
-        parsed.hostname.endsWith('.github.com') ||
-        parsed.hostname === 'objects.githubusercontent.com')
-    )
-  } catch {
-    return false
-  }
-}
+autoUpdater.autoDownload = false
+autoUpdater.autoInstallOnAppQuit = false
+autoUpdater.allowDowngrade = false
+autoUpdater.allowPrerelease = false
 
-/** 检查 GitHub Releases 上的最新版本 */
+/** 是否已经下载完成，只有完成状态才允许安装 */
+let downloaded = false
+
+/** 检查 GitHub Release 上的最新版本 */
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion()
-  try {
-    const response = await net.fetch(
-      `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`,
-      {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          'User-Agent': 'RequirementTranslator'
-        }
-      }
-    )
 
-    if (response.status === 404) {
+  // 开发模式没有 app-update.yml，直接跳过，避免抛错
+  if (!app.isPackaged) {
+    return {
+      ok: true,
+      info: {
+        currentVersion,
+        latestVersion: currentVersion,
+        hasUpdate: false,
+        notes: '开发模式不检查更新，安装打包版本后生效'
+      }
+    }
+  }
+
+  try {
+    const result = await autoUpdater.checkForUpdates()
+    if (!result) {
       return {
         ok: true,
-        info: {
-          currentVersion,
-          latestVersion: currentVersion,
-          hasUpdate: false,
-          notes: '仓库还没有发布过版本'
-        }
+        info: { currentVersion, latestVersion: currentVersion, hasUpdate: false, notes: '当前已是最新版本' }
       }
     }
-    if (!response.ok) {
-      return { ok: false, error: `检查更新失败（HTTP ${response.status}）` }
-    }
 
-    const data = (await response.json()) as {
-      tag_name?: string
-      name?: string
-      body?: string
-      html_url?: string
-      published_at?: string
-      assets?: Array<{ name: string; size: number; browser_download_url: string }>
-    }
-
-    const latestVersion = String(data.tag_name ?? '').replace(/^v/i, '')
-    const assets = data.assets ?? []
-    const asset =
-      assets.find((item) => /\.exe$/i.test(item.name)) ??
-      assets.find((item) => /\.(msi|dmg|zip)$/i.test(item.name)) ??
-      assets[0]
+    const detail = result.updateInfo
+    const file = detail.files?.[0]
+    const notes =
+      typeof detail.releaseNotes === 'string'
+        ? detail.releaseNotes
+        : Array.isArray(detail.releaseNotes)
+          ? detail.releaseNotes.map((item) => `【${item.version}】\n${item.note ?? ''}`).join('\n\n')
+          : ''
 
     const info: UpdateInfo = {
       currentVersion,
-      latestVersion: latestVersion || currentVersion,
-      hasUpdate: latestVersion ? compareVersions(latestVersion, currentVersion) > 0 : false,
-      notes: String(data.body ?? '').slice(0, 4000),
-      publishedAt: data.published_at,
-      assetName: asset?.name,
-      assetSize: asset?.size,
-      downloadUrl: asset?.browser_download_url,
-      releaseUrl: data.html_url
+      latestVersion: detail.version,
+      hasUpdate: compareVersions(detail.version, currentVersion) > 0,
+      notes,
+      publishedAt: detail.releaseDate,
+      assetName: file?.url,
+      assetSize: file?.size,
+      releaseUrl: `https://github.com/${UPDATE_REPO}/releases/tag/v${detail.version}`
     }
     return { ok: true, info }
   } catch (error) {
@@ -86,74 +67,37 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   }
 }
 
-/** 下载最新安装包到用户数据目录，通过 onEvent 回报进度 */
+/** 下载最新版本，通过 onEvent 回报进度 */
 export async function downloadUpdate(
   onEvent: (event: UpdateEvent) => void
 ): Promise<UpdateActionResult> {
-  const check = await checkForUpdate()
-  if (!check.ok) return { ok: false, error: check.error }
-  if (!check.info?.hasUpdate) return { ok: false, error: '当前已是最新版本' }
-  if (!check.info.downloadUrl || !isTrustedUrl(check.info.downloadUrl)) {
-    return { ok: false, error: '该版本没有可用的下载地址' }
-  }
+  if (!app.isPackaged) return { ok: false, error: '开发模式不支持下载更新' }
 
-  const dir = join(app.getPath('userData'), 'updates')
-  await mkdir(dir, { recursive: true })
-  const fileName = basename(check.info.assetName ?? `RequirementTranslator-${check.info.latestVersion}.exe`)
-  const filePath = join(dir, fileName)
-  await rm(filePath, { force: true })
+  const onProgress = (progress: { transferred: number; total: number }): void => {
+    onEvent({ type: 'progress', received: progress.transferred, total: progress.total })
+  }
+  autoUpdater.on('download-progress', onProgress)
 
   try {
-    const response = await net.fetch(check.info.downloadUrl)
-    if (!response.ok || !response.body) {
-      return { ok: false, error: `下载失败（HTTP ${response.status}）` }
-    }
-
-    const total = Number(response.headers.get('content-length') ?? check.info.assetSize ?? 0)
-    const reader = response.body.getReader()
-    const file = createWriteStream(filePath)
-    let received = 0
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (!value) continue
-        file.write(Buffer.from(value))
-        received += value.length
-        onEvent({ type: 'progress', received, total })
-      }
-    } finally {
-      await new Promise<void>((resolve, reject) => {
-        file.end((error?: Error | null) => (error ? reject(error) : resolve()))
-      })
-    }
-
-    const info = await stat(filePath)
-    if (info.size < 1024 * 1024) {
-      return { ok: false, error: '下载的安装包异常，请重试' }
-    }
-
-    pendingInstall = { version: check.info.latestVersion, filePath }
-    onEvent({ type: 'done', filePath })
+    await autoUpdater.downloadUpdate()
+    downloaded = true
+    onEvent({ type: 'done', filePath: '' })
     return { ok: true }
   } catch (error) {
-    onEvent({ type: 'error', message: (error as Error).message })
-    return { ok: false, error: `下载失败：${(error as Error).message}` }
+    const message = error instanceof Error ? error.message : '下载更新失败'
+    onEvent({ type: 'error', message })
+    return { ok: false, error: message }
+  } finally {
+    autoUpdater.removeListener('download-progress', onProgress)
   }
 }
 
-/** 启动安装程序并退出当前应用，让 NSIS 完成覆盖安装 */
+/** 退出应用并安装已下载的版本 */
 export function installUpdate(): UpdateActionResult {
-  if (!pendingInstall) return { ok: false, error: '还没有下载完成的安装包' }
+  if (!app.isPackaged) return { ok: false, error: '开发模式不支持安装更新' }
+  if (!downloaded) return { ok: false, error: '还没有下载完成的更新' }
 
-  try {
-    const child = spawn(pendingInstall.filePath, [], { detached: true, stdio: 'ignore' })
-    child.unref()
-    // 留一点时间让安装器启动，再退出，避免文件被占用
-    setTimeout(() => app.quit(), 800)
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: `启动安装程序失败：${(error as Error).message}` }
-  }
+  // 放到下一个事件循环，避免阻塞当前 IPC 响应
+  setImmediate(() => autoUpdater.quitAndInstall(false, true))
+  return { ok: true }
 }
