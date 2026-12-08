@@ -91,8 +91,8 @@ body {
 /* ---------- Markdown 文档样式 ---------- */
 .md-body {
   color: var(--dm-content);
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: 14px;
+  line-height: 1.85;
 }
 
 .md-body h1 {
@@ -104,7 +104,7 @@ body {
 }
 
 .md-body h2 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   margin: 22px 0 10px;
   padding-left: 8px;
@@ -112,7 +112,7 @@ body {
 }
 
 .md-body h3 {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   margin: 16px 0 8px;
   color: var(--dm-content);
@@ -139,14 +139,14 @@ body {
   background: var(--dm-surface-muted);
   color: var(--dm-content-muted);
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .md-body table {
   width: 100%;
   border-collapse: collapse;
   margin: 10px 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .md-body th,

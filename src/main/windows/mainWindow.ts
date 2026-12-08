@@ -50,6 +50,12 @@ export function createMainWindow(): BrowserWindow {
 
   if (saved?.maximized) win.maximize()
 
+  // 应用界面缩放：老配置没有该字段时用 1.15，保证文字默认更大
+  const zoom = Number(settings.uiScale ?? 1.15)
+  if (Number.isFinite(zoom) && zoom > 0) {
+    win.webContents.setZoomFactor(Math.min(1.5, Math.max(0.8, zoom)))
+  }
+
   win.once('ready-to-show', () => win.show())
 
   win.on('maximize', () => win.webContents.send(IPC.windowMaximizedChanged, true))

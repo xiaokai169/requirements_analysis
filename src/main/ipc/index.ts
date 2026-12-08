@@ -56,6 +56,13 @@ export function registerIpc(): void {
     clipboard.writeText(text)
   })
 
+  // 界面缩放：限制在 80% - 150%，避免被异常值放大到不可用
+  ipcMain.on(IPC.appSetZoom, (event, scale: number) => {
+    const value = Number(scale)
+    if (!Number.isFinite(value)) return
+    event.sender.setZoomFactor(Math.min(1.5, Math.max(0.8, value)))
+  })
+
   // ---------- 窗口 ----------
   ipcMain.on(IPC.windowMinimize, (event) => BrowserWindow.fromWebContents(event.sender)?.minimize())
   ipcMain.on(IPC.windowToggleMaximize, (event) => {

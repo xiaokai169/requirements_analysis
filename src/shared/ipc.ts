@@ -24,6 +24,7 @@ export const IPC = {
   settingsUpdate: 'app:settings-update',
   appOpenPath: 'app:open-path',
   copyText: 'system:copy-text',
+  appSetZoom: 'app:set-zoom',
   // 窗口
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
@@ -82,6 +83,8 @@ export interface RequirementAgentApi {
     updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
     openPath(path: string): Promise<void>
     copyText(text: string): Promise<void>
+    /** 设置界面缩放比例，1 表示 100% */
+    setZoom(scale: number): void
   }
   window: {
     minimize(): void

@@ -18,6 +18,7 @@ import { useUpdateStore } from './stores/updateStore'
 export default function App(): JSX.Element {
   const loaded = useSettingsStore((s) => s.loaded)
   const loadSettings = useSettingsStore((s) => s.load)
+  const uiScale = useSettingsStore((s) => s.settings.uiScale)
   const settingsOpen = useUIStore((s) => s.settingsOpen)
 
   const status = useAnalysisStore((s) => s.status)
@@ -37,6 +38,12 @@ export default function App(): JSX.Element {
   useEffect(() => {
     loadSettings()
   }, [loadSettings])
+
+  // 跟随设置调整界面缩放，字号看不清时可在设置里调大
+  useEffect(() => {
+    if (!loaded) return
+    window.agent.app.setZoom?.(uiScale ?? 1.15)
+  }, [loaded, uiScale])
 
   // 订阅分析流事件（只挂一次）
   useEffect(() => {

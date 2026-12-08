@@ -104,6 +104,20 @@ function GeneralSection(): JSX.Element {
         </select>
       </Row>
 
+      <Row label="界面缩放" hint="文字看不清时整体放大，选完立即生效">
+        <select
+          className={selectClass}
+          value={String(settings.uiScale || 1.15)}
+          onChange={(e) => update({ uiScale: Number(e.target.value) })}
+        >
+          <option value="1">100%</option>
+          <option value="1.1">110%</option>
+          <option value="1.15">115%</option>
+          <option value="1.25">125%</option>
+          <option value="1.35">135%</option>
+        </select>
+      </Row>
+
       <Row label="默认分析深度" hint={DEPTH_DESCRIPTIONS[settings.defaultDepth]}>
         <select
           className={selectClass}

@@ -15,7 +15,8 @@ const api: RequirementAgentApi = {
     getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
     updateSettings: (patch) => ipcRenderer.invoke(IPC.settingsUpdate, patch),
     openPath: (path) => ipcRenderer.invoke(IPC.appOpenPath, path),
-    copyText: (text) => ipcRenderer.invoke(IPC.copyText, text)
+    copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
+    setZoom: (scale) => ipcRenderer.send(IPC.appSetZoom, scale)
   },
   window: {
     minimize: () => ipcRenderer.send(IPC.windowMinimize),
