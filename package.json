@@ -1,6 +1,6 @@
 {
   "name": "diagrammind",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "需求转译台 - 把模糊需求转译为可验收的结构化分析",
   "main": "./out/main/index.js",
   "author": "DiagramMind",
