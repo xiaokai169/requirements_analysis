@@ -1,0 +1,108 @@
+﻿<#
+  一条命令发版：递增版本 -> 单元测试 -> 打包 -> 提交推送 -> 发布 GitHub Release 并上传安装包
+
+  用法：
+    npm run release                 # patch 递增，例如 0.2.2 -> 0.2.3
+    npm run release:minor           # minor 递增
+    npm run release:major           # major 递增
+    npm run release -- -DryRun      # 只打印将执行的步骤，不修改任何文件
+#>
+param(
+  [ValidateSet('patch', 'minor', 'major')]
+  [string]$Bump = 'patch',
+  [switch]$DryRun
+)
+
+$ErrorActionPreference = 'Stop'
+
+# 切到仓库根目录，保证 npm / git / gh 都在正确位置执行
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+
+$repo = 'xiaokai169/requirements_analysis'
+
+function Step([string]$text) {
+  Write-Host "`n==> $text" -ForegroundColor Cyan
+}
+
+# ---------- 1. 计算新版本 ----------
+$pkg = Get-Content package.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$current = $pkg.version
+$nums = @($current.Split('.') | ForEach-Object { [int]$_ })
+if ($nums.Count -lt 3) { throw "版本号格式不正确：$current" }
+
+switch ($Bump) {
+  'major' { $nums[0]++; $nums[1] = 0; $nums[2] = 0 }
+  'minor' { $nums[1]++; $nums[2] = 0 }
+  default { $nums[2]++ }
+}
+
+$next = "$($nums[0]).$($nums[1]).$($nums[2])"
+$tag = "v$next"
+$asset = "dist/$($pkg.name)-$next-x64.exe"
+
+Step "发版版本：$current -> $next（tag $tag）"
+if ($DryRun) {
+  Write-Host 'DryRun 模式：只演示步骤，不会修改文件、不会提交、不会发布' -ForegroundColor Yellow
+}
+
+# ---------- 2. 递增版本 ----------
+if (-not $DryRun) {
+  Step "更新 package.json 与 package-lock.json 的版本号"
+  npm version $next --no-git-tag-version --allow-same-version | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw '版本号更新失败' }
+}
+
+# ---------- 3. 单测 + 打包 ----------
+Step '运行单元测试'
+if (-not $DryRun) {
+  npx vitest run
+  if ($LASTEXITCODE -ne 0) { throw '单元测试未通过，已中止发版' }
+}
+
+Step '打包 Windows 安装包'
+if (-not $DryRun) {
+  npm run build:win
+  if ($LASTEXITCODE -ne 0) { throw '打包失败，已中止发版' }
+  if (-not (Test-Path $asset)) { throw "没有找到安装包：$asset" }
+}
+
+# ---------- 4. 提交并推送 ----------
+Step '提交并推送代码'
+if (-not $DryRun) {
+  git add -A
+  $changed = git status --porcelain
+  if ($changed) {
+    git commit -m "chore(release): $tag" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw '提交失败' }
+  } else {
+    Write-Host '没有需要提交的改动，跳过提交' -ForegroundColor Yellow
+  }
+
+  git push origin HEAD
+  if ($LASTEXITCODE -ne 0) { throw '推送失败' }
+}
+
+# ---------- 5. 发布 GitHub Release ----------
+Step '发布 GitHub Release 并上传安装包'
+if (-not $DryRun) {
+  # 说明文案用英文，避免 Windows 控制台代码页导致 gh 参数乱码
+  $notes = "Release $next. Windows installer is attached below."
+
+  gh release view $tag *> $null
+  if ($LASTEXITCODE -eq 0) {
+    Write-Host "已存在同名 Release，先删除以便重新发布" -ForegroundColor Yellow
+    gh release delete $tag --yes --cleanup-tag
+  }
+
+  gh release create $tag $asset --title $tag --notes $notes
+  if ($LASTEXITCODE -ne 0) { throw 'Release 发布失败' }
+}
+
+Step '完成'
+if ($DryRun) {
+  Write-Host "DryRun 结束：正式执行会打包 $asset 并发布 $tag" -ForegroundColor Yellow
+} else {
+  Write-Host "发布地址：https://github.com/$repo/releases/tag/$tag"
+  Write-Host '已安装旧版本的用户，启动后会在状态栏看到更新提示。'
+}
