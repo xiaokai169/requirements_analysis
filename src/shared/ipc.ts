@@ -6,6 +6,7 @@ import type {
   ChatStreamEvent,
   PrototypeActionResult,
   ReferenceFile,
+  RequirementAnalysis,
   RequirementInput
 } from './requirement/types'
 import type {
@@ -44,6 +45,7 @@ export const IPC = {
   analyze: 'requirement:analyze',
   analyzeCancel: 'requirement:cancel',
   analyzeEvent: 'requirement:event',
+  analysisUpdate: 'requirement:update',
   chat: 'requirement:chat',
   chatCancel: 'requirement:chat-cancel',
   chatEvent: 'requirement:chat-event',
@@ -118,6 +120,11 @@ export interface RequirementAgentApi {
     ): Promise<PrototypeActionResult & { record?: AnalysisRecord }>
     /** 用默认浏览器打开 HTML 原型 */
     openPrototypeHtml(recordId: string): Promise<PrototypeActionResult>
+    /** 手动调整分析内容，保存后重新校验并重渲染文档 */
+    updateAnalysis(
+      recordId: string,
+      analysis: RequirementAnalysis
+    ): Promise<{ ok: boolean; record?: AnalysisRecord; error?: string }>
   }
   project: {
     pickDirectory(): Promise<string | null>

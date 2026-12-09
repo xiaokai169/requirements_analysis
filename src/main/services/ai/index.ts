@@ -16,6 +16,7 @@ import type {
   ModelResponse,
   RequirementAnalysis,
   RequirementInput,
+  ScanTable,
   ValidationIssue
 } from '@shared/requirement/types'
 import { jsonrepair } from 'jsonrepair'
@@ -159,6 +160,18 @@ function parseModelOutput(raw: string): { ok: true; value: ModelResponse } | { o
   const sliced = sliceJsonObject(raw)
   if (!sliced.ok) return sliced
   return parseStrictly(sliced.value, modelResponseSchema)
+}
+
+/** 汇总各项目里读到的表结构，按表名去重 */
+function collectScanTables(digest?: ProjectDigestEntry[]): ScanTable[] | undefined {
+  if (!digest || digest.length === 0) return undefined
+  const map = new Map<string, ScanTable>()
+  for (const entry of digest) {
+    for (const table of entry.summary.database_tables ?? []) {
+      if (!map.has(table.name)) map.set(table.name, table)
+    }
+  }
+  return map.size > 0 ? [...map.values()] : undefined
 }
 
 function buildMeta(
@@ -384,7 +397,9 @@ export async function analyzeRequirement(
       issues,
       markdown: renderAnalysisMarkdown(analysis, input, meta, issues),
       meta,
-      diagrams
+      diagrams,
+      // 把本次读到的真实表结构一并存下来，结果页可以直接查看
+      scan_tables: collectScanTables(digest)
     }
     saveHistory(record)
     send(sender, { type: 'done', requestId, record })
@@ -776,6 +791,30 @@ export async function openPrototypeHtml(
 
   const error = await shell.openPath(filePath)
   return error ? { ok: false, error } : { ok: true }
+}
+
+// ---------- 手动编辑分析结果 ----------
+
+/** 手动调整分析内容：重新校验、重新渲染 Markdown 并保存 */
+export function updateAnalysis(
+  recordId: string,
+  analysis: RequirementAnalysis
+): { ok: true; record: AnalysisRecord } | { ok: false; error: string } {
+  const record = getHistory(recordId)
+  if (!record?.analysis) return { ok: false, error: '记录不存在，可能已被删除' }
+
+  const depth = record.input.depth ?? 'standard'
+  const existingProject = (record.input.project_context?.projects?.length ?? 0) > 0
+  const issues = validateAnalysis(analysis, depth, { existingProject })
+
+  const updated: AnalysisRecord = {
+    ...record,
+    analysis,
+    issues,
+    markdown: renderAnalysisMarkdown(analysis, record.input, record.meta, issues)
+  }
+  saveHistory(updated)
+  return { ok: true, record: updated }
 }
 
 // ---------- 供应商测试 ----------

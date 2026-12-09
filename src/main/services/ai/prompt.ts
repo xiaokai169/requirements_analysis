@@ -385,6 +385,8 @@ export function buildChatSystemPrompt(depth: Depth, existingProject: boolean): s
 - answer 时引用当前分析中的具体条目（例如「第 2 条验收标准」），不要泛泛而谈
 - 不要重复整篇分析，reply 控制在 3-6 句
 - revised 时 analysis 必须与首次输出结构完全一致，禁止只给片段或省略字段
+- revised 时只改用户指出的部分，其余条目原样保留，不要顺手重写整篇
+- 用户说「把第 N 条改成…」时，只动那一条，其他字段逐字保留
 - revised 时同时更新 diagrams，保持图与文字一致；如果只是回答问题，diagrams 可省略
 - 继续保持 R1-R4：推断标注 [推断]、验收标准可测、任务单一动作、隐性工作量必列
 - 不要臆造项目里不存在的模块或接口

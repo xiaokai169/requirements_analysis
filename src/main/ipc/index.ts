@@ -4,7 +4,7 @@ import { basename } from 'node:path'
 import { IPC } from '@shared/ipc'
 import { MAX_REFERENCE_FILES, REFERENCE_FILE_EXTENSIONS } from '@shared/constants'
 import type { AppSettings } from '@shared/settings'
-import type { RequirementInput } from '@shared/requirement/types'
+import type { RequirementAnalysis, RequirementInput } from '@shared/requirement/types'
 import { settingsStore } from '../services/persistence'
 import { clearHistory, getHistory, listHistory, removeHistory } from '../services/history'
 import { checkForUpdate, downloadUpdate, installUpdate } from '../services/updater'
@@ -23,9 +23,9 @@ import {
   saveProvider,
   setDefaultProvider,
   testProvider,
-  testProviderDraft
+  testProviderDraft,
+  updateAnalysis
 } from '../services/ai'
-
 function windowOf(event: Electron.IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
 }
@@ -91,6 +91,11 @@ export function registerIpc(): void {
     })
     return { started: true }
   })
+
+  // 手动编辑分析结果：重新校验并重渲染文档
+  ipcMain.handle(IPC.analysisUpdate, (_event, recordId: string, analysis: RequirementAnalysis) =>
+    updateAnalysis(recordId, analysis)
+  )
 
   ipcMain.on(IPC.analyzeCancel, (_event, requestId: string) => cancelAnalysis(requestId))
 

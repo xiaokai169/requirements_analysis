@@ -4,6 +4,7 @@ import type {
   AnalysisStreamEvent,
   ChatMessage,
   ChatStreamEvent,
+  RequirementAnalysis,
   RequirementInput
 } from '@shared/requirement/types'
 import type { HistorySummary } from '@shared/settings'
@@ -53,6 +54,8 @@ interface AnalysisState {
   generatePrototypeHtml: () => Promise<void>
   /** 打开已生成的 HTML 原型 */
   openPrototypeHtml: () => Promise<void>
+  /** 保存手动编辑后的分析内容，成功返回 true */
+  saveAnalysis: (analysis: RequirementAnalysis) => Promise<boolean>
 }
 
 export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
@@ -380,6 +383,27 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
       if (!result.ok) useUIStore.getState().toast('error', '打开原型失败', result.error)
     } catch (error) {
       useUIStore.getState().toast('error', '打开原型失败', (error as Error).message)
+    }
+  },
+
+  /** 保存手动编辑后的分析内容 */
+  saveAnalysis: async (analysis) => {
+    const { current } = get()
+    if (!current) return false
+
+    try {
+      const result = await window.agent.requirement.updateAnalysis(current.id, analysis)
+      if (!result.ok || !result.record) {
+        useUIStore.getState().toast('error', '保存失败', result.error)
+        return false
+      }
+      set({ current: result.record })
+      useUIStore.getState().toast('success', '修改已保存，文档已同步更新')
+      get().loadHistory()
+      return true
+    } catch (error) {
+      useUIStore.getState().toast('error', '保存失败', (error as Error).message)
+      return false
     }
   }
 }))

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clipboard,
   Copy,
+  Database,
   Download,
   FileJson,
   FileText,
@@ -26,7 +27,16 @@ import { useAnalysisStore } from '../../stores/analysisStore'
 import { useUIStore } from '../../stores/uiStore'
 import MermaidView from './MermaidView'
 
-type Tab = 'doc' | 'diagrams' | 'data' | 'tasks' | 'deliverables' | 'prototype' | 'issues'
+type Tab =
+  | 'doc'
+  | 'diagrams'
+  | 'data'
+  | 'tasks'
+  | 'deliverables'
+  | 'prototype'
+  | 'schema'
+  | 'edit'
+  | 'issues'
 
 /** 结果展示页 */
 export default function ResultView({ record }: { record: AnalysisRecord }): JSX.Element {
@@ -38,6 +48,7 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
   const generatePrototypeHtml = useAnalysisStore((s) => s.generatePrototypeHtml)
   const openPrototypeHtml = useAnalysisStore((s) => s.openPrototypeHtml)
   const prototypeHtmlStatus = useAnalysisStore((s) => s.prototypeHtmlStatus)
+  const saveAnalysis = useAnalysisStore((s) => s.saveAnalysis)
   const [tab, setTab] = useState<Tab>(record.status === 'insufficient' ? 'doc' : 'doc')
   const [rawJsonOpen, setRawJsonOpen] = useState(false)
   const [supplements, setSupplements] = useState<Record<string, string>>({})
@@ -330,6 +341,11 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
               },
               { key: 'data', label: '结构化', icon: <FileJson size={12} /> },
               { key: 'tasks', label: '任务拆解', icon: <ListChecks size={12} /> },
+              {
+                key: 'schema',
+                label: `表结构${record.scan_tables?.length ? `（${record.scan_tables.length}）` : ''}`,
+                icon: <Database size={12} />
+              },
               { key: 'deliverables', label: '交付分工', icon: <Users size={12} /> },
               ...(prototype
                 ? [
@@ -357,9 +373,19 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
             </button>
           ))}
 
+          {/* 编辑：就地调整中间内容，保存后文档同步更新 */}
+          <button
+            className="ml-auto flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-content hover:border-accent hover:text-accent"
+            onClick={() => setTab('edit')}
+            title="就地调整分析内容"
+          >
+            <PencilLine size={12} />
+            编辑
+          </button>
+
           {/* 生成原型：页面说明（先对齐结构） */}
           <button
-            className="ml-auto flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-content hover:border-accent hover:text-accent disabled:opacity-50"
+            className="flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-[11px] text-content hover:border-accent hover:text-accent disabled:opacity-50"
             disabled={prototypeStatus === 'running'}
             onClick={async () => {
               await generatePrototype()
@@ -702,6 +728,56 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
           </div>
         )}
 
+        {tab === 'schema' && (
+          <div className="mx-auto max-w-[960px] space-y-3">
+            {!record.scan_tables?.length ? (
+              <div className="rounded-lg border border-line bg-surface p-6 text-[12px] leading-6 text-content-muted">
+                本次没有读取到数据库表结构。
+                <br />
+                在输入页「已有项目」里添加后端项目目录（包含 SQL 建表语句或 Prisma / TypeORM / Django 模型），重新分析后即可看到真实表结构。
+              </div>
+            ) : (
+              <>
+                <p className="text-[11px] text-content-muted">
+                  共 {record.scan_tables.length} 张表，来自项目代码中的建表语句与 ORM 模型
+                </p>
+                {record.scan_tables.map((table) => (
+                  <div key={table.name} className="overflow-hidden rounded-lg border border-line bg-surface">
+                    <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2">
+                      <span className="font-mono text-[12px] font-medium text-content">{table.name}</span>
+                      <span className="truncate text-[10px] text-content-muted">{table.source}</span>
+                    </div>
+                    <table className="w-full border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-surface-muted text-left text-content-muted">
+                          <th className="px-3 py-1.5 font-medium">字段</th>
+                          <th className="px-3 py-1.5 font-medium">类型</th>
+                          <th className="px-3 py-1.5 font-medium">主键</th>
+                          <th className="px-3 py-1.5 font-medium">可空</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {table.columns.map((column) => (
+                          <tr key={column.name} className="border-t border-line">
+                            <td className="px-3 py-1.5 font-mono text-content">{column.name}</td>
+                            <td className="px-3 py-1.5 text-content-muted">{column.type}</td>
+                            <td className="px-3 py-1.5 text-content-muted">
+                              {column.primaryKey ? '是' : ''}
+                            </td>
+                            <td className="px-3 py-1.5 text-content-muted">
+                              {column.nullable === undefined ? '-' : column.nullable ? '是' : '否'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+
         {tab === 'prototype' && (
           <div className="mx-auto max-w-[960px]">
             {!prototype ? (
@@ -735,6 +811,17 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
               </>
             )}
           </div>
+        )}
+
+        {tab === 'edit' && (
+          <AnalysisEditor
+            analysis={analysis}
+            onCancel={() => setTab('data')}
+            onSave={async (next) => {
+              const ok = await saveAnalysis(next)
+              if (ok) setTab('data')
+            }}
+          />
         )}
 
         {tab === 'issues' && (
@@ -947,6 +1034,421 @@ function PrototypeView({ prototype }: { prototype: PrototypeSpec }): JSX.Element
           )}
         </div>
       ))}
+    </div>
+  )
+}
+
+const editInputClass =
+  'w-full rounded-md border border-line bg-surface px-2 py-1.5 text-[12px] text-content outline-none focus:border-accent'
+const editAreaClass =
+  'w-full resize-none rounded-md border border-line bg-surface px-2 py-1.5 text-[12px] leading-5 text-content outline-none focus:border-accent'
+const editSelectClass =
+  'rounded-md border border-line bg-surface px-2 py-1 text-[11px] text-content outline-none focus:border-accent'
+
+/** 就地编辑分析内容：深拷贝后编辑，取消不影响原记录 */
+function AnalysisEditor({
+  analysis,
+  onSave,
+  onCancel
+}: {
+  analysis: RequirementAnalysis
+  onSave: (next: RequirementAnalysis) => Promise<void> | void
+  onCancel: () => void
+}): JSX.Element {
+  const [draft, setDraft] = useState<RequirementAnalysis>(() => structuredClone(analysis))
+  const [saving, setSaving] = useState(false)
+
+  const patch = (next: Partial<RequirementAnalysis>): void =>
+    setDraft((prev) => ({ ...prev, ...next }))
+
+  const save = async (): Promise<void> => {
+    // 过滤空条目，避免把空字符串写进契约
+    const cleaned: RequirementAnalysis = {
+      ...draft,
+      assumptions: draft.assumptions.map((item) => item.trim()).filter(Boolean),
+      acceptance_criteria: draft.acceptance_criteria.map((item) => item.trim()).filter(Boolean),
+      hidden_work: draft.hidden_work.map((item) => item.trim()).filter(Boolean),
+      risks: draft.risks.map((item) => item.trim()).filter(Boolean),
+      next_steps: draft.next_steps.map((item) => item.trim()).filter(Boolean),
+      ambiguities: draft.ambiguities
+        .map((item) => ({
+          ...item,
+          point: item.point.trim(),
+          impact: item.impact.trim(),
+          options: item.options.map((option) => option.trim()).filter(Boolean)
+        }))
+        .filter((item) => item.point),
+      tasks: draft.tasks
+        .map((task) => ({ ...task, name: task.name.trim(), acceptance: task.acceptance.trim() }))
+        .filter((task) => task.name),
+      tech_notes: draft.tech_notes
+        .map((note) => ({
+          ...note,
+          point: note.point.trim(),
+          suggestion: note.suggestion.trim(),
+          contract: note.contract?.trim() || undefined
+        }))
+        .filter((note) => note.point)
+    }
+
+    setSaving(true)
+    try {
+      await onSave(cleaned)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-[860px] space-y-3">
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2">
+        <span className="text-[11px] text-content-muted">编辑后会重新校验并更新文档，取消不会改动原结果</span>
+        <div className="flex shrink-0 gap-1.5">
+          <button
+            className="rounded-md border border-line px-2.5 py-1 text-[11px] text-content-muted hover:text-content"
+            onClick={onCancel}
+          >
+            取消
+          </button>
+          <button
+            className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+            disabled={saving}
+            onClick={save}
+          >
+            {saving ? '保存中…' : '保存修改'}
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-line bg-surface p-3">
+        <div>
+          <div className="mb-1 text-[11px] text-content-muted">表层需求</div>
+          <textarea
+            className={`${editAreaClass} min-h-[52px]`}
+            value={draft.surface_need}
+            onChange={(event) => patch({ surface_need: event.target.value })}
+          />
+        </div>
+        <div>
+          <div className="mb-1 text-[11px] text-content-muted">真实目标（保留 [推断] 前缀）</div>
+          <textarea
+            className={`${editAreaClass} min-h-[52px]`}
+            value={draft.real_goal}
+            onChange={(event) => patch({ real_goal: event.target.value })}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-lg border border-line bg-surface p-3">
+        <StringListEditor label="假设" items={draft.assumptions} onChange={(assumptions) => patch({ assumptions })} />
+        <StringListEditor
+          label="验收标准"
+          items={draft.acceptance_criteria}
+          onChange={(acceptance_criteria) => patch({ acceptance_criteria })}
+        />
+        <StringListEditor label="隐性工作量" items={draft.hidden_work} onChange={(hidden_work) => patch({ hidden_work })} />
+        <StringListEditor label="风险" items={draft.risks} onChange={(risks) => patch({ risks })} />
+        <StringListEditor label="下一步" items={draft.next_steps} onChange={(next_steps) => patch({ next_steps })} />
+      </div>
+
+      <AmbiguityEditor items={draft.ambiguities} onChange={(ambiguities) => patch({ ambiguities })} />
+      <TechNoteEditor items={draft.tech_notes} onChange={(tech_notes) => patch({ tech_notes })} />
+      <TaskEditor items={draft.tasks} onChange={(tasks) => patch({ tasks })} />
+    </div>
+  )
+}
+
+/** 字符串数组编辑器：验收标准、风险等 */
+function StringListEditor({
+  label,
+  items,
+  onChange
+}: {
+  label: string
+  items: string[]
+  onChange: (items: string[]) => void
+}): JSX.Element {
+  return (
+    <div>
+      <div className="mb-1 text-[11px] text-content-muted">
+        {label}（{items.length}）
+      </div>
+      <div className="space-y-1.5">
+        {items.map((item, index) => (
+          <div key={index} className="flex items-start gap-1.5">
+            <textarea
+              className={`${editAreaClass} min-h-[32px] flex-1`}
+              value={item}
+              onChange={(event) =>
+                onChange(items.map((value, i) => (i === index ? event.target.value : value)))
+              }
+            />
+            <button
+              className="shrink-0 rounded border border-line px-2 py-1 text-[11px] text-content-muted hover:border-danger hover:text-danger"
+              onClick={() => onChange(items.filter((_, i) => i !== index))}
+            >
+              删除
+            </button>
+          </div>
+        ))}
+        <button
+          className="rounded border border-dashed border-line px-2 py-1 text-[11px] text-content-muted hover:border-accent hover:text-accent"
+          onClick={() => onChange([...items, ''])}
+        >
+          + 添加
+        </button>
+      </div>
+    </div>
+  )
+}
+
+type AmbiguityItem = RequirementAnalysis['ambiguities'][number]
+
+/** 歧义编辑器 */
+function AmbiguityEditor({
+  items,
+  onChange
+}: {
+  items: AmbiguityItem[]
+  onChange: (items: AmbiguityItem[]) => void
+}): JSX.Element {
+  const update = (index: number, patch: Partial<AmbiguityItem>): void =>
+    onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <div className="mb-2 text-[11px] text-content-muted">歧义与待确认（{items.length}）</div>
+      <div className="space-y-2">
+        {items.map((item, index) => (
+          <div key={index} className="space-y-1.5 rounded-md border border-line bg-surface-muted p-2">
+            <input
+              className={editInputClass}
+              placeholder="歧义点"
+              value={item.point}
+              onChange={(event) => update(index, { point: event.target.value })}
+            />
+            <input
+              className={editInputClass}
+              placeholder="影响"
+              value={item.impact}
+              onChange={(event) => update(index, { impact: event.target.value })}
+            />
+            <input
+              className={editInputClass}
+              placeholder="选项，用 / 分隔"
+              value={item.options.join(' / ')}
+              onChange={(event) =>
+                update(index, {
+                  options: event.target.value
+                    .split('/')
+                    .map((option) => option.trim())
+                    .filter(Boolean)
+                })
+              }
+            />
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-content-muted">找谁确认</span>
+              <select
+                className={editSelectClass}
+                value={item.need_confirm_by}
+                onChange={(event) =>
+                  update(index, { need_confirm_by: event.target.value as AmbiguityItem['need_confirm_by'] })
+                }
+              >
+                <option value="老板">老板</option>
+                <option value="开发">开发</option>
+                <option value="设计">设计</option>
+              </select>
+              <button
+                className="ml-auto rounded border border-line px-2 py-0.5 text-[10px] text-content-muted hover:border-danger hover:text-danger"
+                onClick={() => onChange(items.filter((_, i) => i !== index))}
+              >
+                删除
+              </button>
+            </div>
+          </div>
+        ))}
+        <button
+          className="rounded border border-dashed border-line px-2 py-1 text-[11px] text-content-muted hover:border-accent hover:text-accent"
+          onClick={() =>
+            onChange([...items, { point: '', options: ['方案 A', '方案 B'], impact: '', need_confirm_by: '开发' }])
+          }
+        >
+          + 添加歧义
+        </button>
+      </div>
+    </div>
+  )
+}
+
+type TechNoteItem = RequirementAnalysis['tech_notes'][number]
+
+/** 技术要点编辑器：重点调整契约内容 */
+function TechNoteEditor({
+  items,
+  onChange
+}: {
+  items: TechNoteItem[]
+  onChange: (items: TechNoteItem[]) => void
+}): JSX.Element {
+  const update = (index: number, patch: Partial<TechNoteItem>): void =>
+    onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <div className="mb-2 text-[11px] text-content-muted">技术方案与契约（{items.length}）</div>
+      <div className="space-y-2">
+        {items.map((item, index) => (
+          <div key={index} className="space-y-1.5 rounded-md border border-line bg-surface-muted p-2">
+            <div className="flex items-center gap-2">
+              <input
+                className={editInputClass}
+                placeholder="技术要点"
+                value={item.point}
+                onChange={(event) => update(index, { point: event.target.value })}
+              />
+              <select
+                className={editSelectClass}
+                value={item.kind ?? '其他'}
+                onChange={(event) => update(index, { kind: event.target.value as TechNoteItem['kind'] })}
+              >
+                <option value="接口">接口</option>
+                <option value="数据表">数据表</option>
+                <option value="前端">前端</option>
+                <option value="其他">其他</option>
+              </select>
+            </div>
+            <textarea
+              className={`${editAreaClass} min-h-[32px]`}
+              placeholder="建议"
+              value={item.suggestion}
+              onChange={(event) => update(index, { suggestion: event.target.value })}
+            />
+            <textarea
+              className={`${editAreaClass} min-h-[44px] font-mono text-[11px]`}
+              placeholder="契约：接口写 METHOD 路径 + 入参/出参；数据表写表名 + 字段变更"
+              value={item.contract ?? ''}
+              onChange={(event) => update(index, { contract: event.target.value })}
+            />
+            <div className="flex justify-end">
+              <button
+                className="rounded border border-line px-2 py-0.5 text-[10px] text-content-muted hover:border-danger hover:text-danger"
+                onClick={() => onChange(items.filter((_, i) => i !== index))}
+              >
+                删除
+              </button>
+            </div>
+          </div>
+        ))}
+        <button
+          className="rounded border border-dashed border-line px-2 py-1 text-[11px] text-content-muted hover:border-accent hover:text-accent"
+          onClick={() =>
+            onChange([
+              ...items,
+              { point: '', suggestion: '', need_dev_confirm: true, kind: '接口', contract: '' }
+            ])
+          }
+        >
+          + 添加技术要点
+        </button>
+      </div>
+    </div>
+  )
+}
+
+type TaskItem = RequirementAnalysis['tasks'][number]
+
+/** 任务编辑器：阶段、估时、依赖与验收都可调整 */
+function TaskEditor({
+  items,
+  onChange
+}: {
+  items: TaskItem[]
+  onChange: (items: TaskItem[]) => void
+}): JSX.Element {
+  const update = (index: number, patch: Partial<TaskItem>): void =>
+    onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <div className="mb-2 text-[11px] text-content-muted">任务拆解（{items.length}）</div>
+      <div className="space-y-2">
+        {items.map((task, index) => (
+          <div key={index} className="grid grid-cols-[64px_1fr_84px_76px_84px] items-start gap-1.5 rounded-md border border-line bg-surface-muted p-2">
+            <input
+              className={editInputClass}
+              value={task.id}
+              placeholder="ID"
+              onChange={(event) => update(index, { id: event.target.value })}
+            />
+            <input
+              className={editInputClass}
+              value={task.name}
+              placeholder="任务名"
+              onChange={(event) => update(index, { name: event.target.value })}
+            />
+            <select
+              className={editSelectClass}
+              value={task.role}
+              onChange={(event) => update(index, { role: event.target.value as TaskItem['role'] })}
+            >
+              {(['前端', '后端', '设计', '测试', '算法'] as const).map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
+            <input
+              className={editInputClass}
+              value={task.estimate}
+              placeholder="1d"
+              onChange={(event) => update(index, { estimate: event.target.value })}
+            />
+            <select
+              className={editSelectClass}
+              value={task.stage ?? '开发'}
+              onChange={(event) => update(index, { stage: event.target.value as TaskItem['stage'] })}
+            >
+              {TASK_STAGES.map((stage) => (
+                <option key={stage} value={stage}>
+                  {stage}
+                </option>
+              ))}
+            </select>
+            <input
+              className={`${editInputClass} col-span-4`}
+              value={task.acceptance}
+              placeholder="该任务的验收条件"
+              onChange={(event) => update(index, { acceptance: event.target.value })}
+            />
+            <button
+              className="justify-self-end rounded border border-line px-2 py-1 text-[10px] text-content-muted hover:border-danger hover:text-danger"
+              onClick={() => onChange(items.filter((_, i) => i !== index))}
+            >
+              删除
+            </button>
+          </div>
+        ))}
+        <button
+          className="rounded border border-dashed border-line px-2 py-1 text-[11px] text-content-muted hover:border-accent hover:text-accent"
+          onClick={() =>
+            onChange([
+              ...items,
+              {
+                id: `T${items.length + 1}`,
+                name: '',
+                role: '前端',
+                estimate: '1d',
+                stage: '开发',
+                depends_on: [],
+                acceptance: ''
+              }
+            ])
+          }
+        >
+          + 添加任务
+        </button>
+      </div>
     </div>
   )
 }

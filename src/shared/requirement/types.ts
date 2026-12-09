@@ -369,6 +369,8 @@ export interface AnalysisRecord {
   prototype?: PrototypeSpec
   /** HTML 原型文件，可用默认浏览器打开 */
   prototypeHtml?: PrototypeHtmlFile
+  /** 分析时从项目代码里读到的真实表结构 */
+  scan_tables?: ScanTable[]
 }
 
 /** 模型一次返回的包裹结构 */
