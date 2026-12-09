@@ -343,7 +343,7 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
               { key: 'tasks', label: '任务拆解', icon: <ListChecks size={12} /> },
               {
                 key: 'schema',
-                label: `表结构${record.scan_tables?.length ? `（${record.scan_tables.length}）` : ''}`,
+                label: `设计表${record.scan_tables?.length ? `（${record.scan_tables.length}）` : ''}`,
                 icon: <Database size={12} />
               },
               { key: 'deliverables', label: '交付分工', icon: <Users size={12} /> },
@@ -732,14 +732,14 @@ export default function ResultView({ record }: { record: AnalysisRecord }): JSX.
           <div className="mx-auto max-w-[960px] space-y-3">
             {!record.scan_tables?.length ? (
               <div className="rounded-lg border border-line bg-surface p-6 text-[12px] leading-6 text-content-muted">
-                本次没有读取到数据库表结构。
+                本次没有读取到设计表结构。
                 <br />
-                在输入页「已有项目」里添加后端项目目录（包含 SQL 建表语句或 Prisma / TypeORM / Django 模型），重新分析后即可看到真实表结构。
+                在输入页「已有项目」里添加后端项目目录（包含 SQL 建表语句或 Prisma / TypeORM / Django 模型），重新分析后即可看到真实设计表。
               </div>
             ) : (
               <>
                 <p className="text-[11px] text-content-muted">
-                  共 {record.scan_tables.length} 张表，来自项目代码中的建表语句与 ORM 模型
+                  共 {record.scan_tables.length} 张设计表，来自项目代码中的建表语句与 ORM 模型
                 </p>
                 {record.scan_tables.map((table) => (
                   <div key={table.name} className="overflow-hidden rounded-lg border border-line bg-surface">

@@ -23,6 +23,7 @@ import { jsonrepair } from 'jsonrepair'
 import type { z, ZodTypeAny } from 'zod'
 import { chatResponseSchema, modelResponseSchema, prototypeResponseSchema } from '@shared/requirement/schema'
 import { hasBlockingIssue, validateAnalysis } from '@shared/requirement/rules'
+import { diffAnalysis } from '@shared/requirement/diff'
 import { renderAnalysisMarkdown, renderInsufficientMarkdown } from '@shared/requirement/markdown'
 import type { ProviderSavePayload, ProviderTestResult, UsageRecord } from '@shared/ai/providers'
 import { findPreset } from '@shared/ai/providers'
@@ -569,7 +570,12 @@ export async function chatWithAnalysis(
       role: 'assistant',
       content: reply.reply,
       createdAt: new Date().toISOString(),
-      revised: reply.status === 'revised'
+      revised: reply.status === 'revised',
+      // 把本轮实际改动算出来，对话里直接展示
+      changes:
+        reply.status === 'revised' && record.analysis
+          ? diffAnalysis(record.analysis, reply.analysis)
+          : undefined
     }
     const nextMessages = [...(record.messages ?? []), userMessage, assistantMessage]
 

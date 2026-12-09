@@ -68,6 +68,18 @@ export default function ChatPanel({ record }: Props): JSX.Element {
                   已更新分析结果
                 </span>
               )}
+              {message.changes && message.changes.length > 0 && (
+                <div className="mt-1.5 rounded-md border border-line bg-surface px-2 py-1.5">
+                  <div className="text-[10px] font-medium text-content-muted">本轮改动</div>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {message.changes.map((change, index) => (
+                      <li key={index} className="text-[10px] leading-4 text-content">
+                        · {change}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )
         )}

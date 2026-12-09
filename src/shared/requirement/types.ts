@@ -282,10 +282,10 @@ export const DIAGRAM_KIND_LABEL: Record<DiagramKind, string> = {
   page: '页面结构'
 }
 
-/** 图的展示顺序：先大纲，再主流程，最后细节 */
+/** 图的展示顺序：整体流程图优先，其次需求大纲，最后细节图 */
 export const DIAGRAM_KIND_ORDER: Record<DiagramKind, number> = {
-  mindmap: 0,
-  flow: 1,
+  flow: 0,
+  mindmap: 1,
   architecture: 2,
   sequence: 3,
   er: 4,
@@ -301,6 +301,8 @@ export interface ChatMessage {
   createdAt: string
   /** 该轮是否更新了分析结果 */
   revised?: boolean
+  /** 本轮具体改了哪些部分，用于在对话里体现变更 */
+  changes?: string[]
 }
 
 /** 一次对话请求 */
