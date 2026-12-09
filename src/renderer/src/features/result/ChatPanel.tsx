@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, MessageSquare, Send, Square } from 'lucide-react'
+import { HelpCircle, Loader2, MessageSquare, Send, Square } from 'lucide-react'
 import type { AnalysisRecord } from '@shared/requirement/types'
 import { useAnalysisStore } from '../../stores/analysisStore'
 
@@ -30,6 +30,16 @@ export default function ChatPanel({ record }: Props): JSX.Element {
     if (!text || chatStatus === 'running') return
     setInput('')
     sendMessage(text)
+  }
+
+  const ambiguities = record.analysis?.ambiguities ?? []
+
+  /** 直接在对话里回答某条歧义，让模型据此更新文档 */
+  const answerAmbiguity = (point: string, option: string): void => {
+    if (chatStatus === 'running') return
+    void sendMessage(
+      `关于「${point}」，我确认选择：${option}。请据此更新分析结果：把这条歧义视为已确认并移除，把结论写入 assumptions，同时调整受影响的业务规则、验收标准与任务；其他未确认的歧义保持不变。`
+    )
   }
 
   return (
@@ -92,6 +102,36 @@ export default function ChatPanel({ record }: Props): JSX.Element {
           </div>
         )}
       </div>
+
+      {ambiguities.length > 0 && (
+        <div className="border-t border-line px-2.5 py-2">
+          <div className="mb-1 flex items-center gap-1 text-[10px] text-content-muted">
+            <HelpCircle size={11} />
+            待确认 {ambiguities.length} 项，点选项即回答
+          </div>
+          <div className="max-h-[132px] space-y-1.5 overflow-y-auto pr-0.5">
+            {ambiguities.slice(0, 4).map((item, index) => (
+              <div key={`${item.point}-${index}`}>
+                <div className="line-clamp-2 text-[11px] leading-4 text-content">
+                  {index + 1}. {item.point}
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-1">
+                  {item.options.map((option) => (
+                    <button
+                      key={option}
+                      className="rounded-full border border-line px-1.5 py-0.5 text-[10px] text-content-muted hover:border-accent hover:text-accent disabled:opacity-40"
+                      disabled={chatStatus === 'running'}
+                      onClick={() => answerAmbiguity(item.point, option)}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="border-t border-line px-2.5 py-2">
         <div className="mb-1.5 flex flex-wrap gap-1.5">

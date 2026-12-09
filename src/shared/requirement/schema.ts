@@ -52,7 +52,8 @@ export const analysisSchema = z.object({
   requirement_type: z.enum(['新功能', '优化', '重构', '数据需求', '其他']),
   surface_need: text,
   real_goal: text,
-  ambiguities: z.array(ambiguitySchema).min(1),
+  // 允许为空：用户逐条确认后歧义会减少到 0，结论转入 assumptions
+  ambiguities: z.array(ambiguitySchema),
   assumptions: z.array(text),
   product_requirements: productRequirementsSchema,
   acceptance_criteria: textArray,

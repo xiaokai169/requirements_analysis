@@ -388,6 +388,8 @@ export function buildChatSystemPrompt(depth: Depth, existingProject: boolean): s
 - revised 时 analysis 必须与首次输出结构完全一致，禁止只给片段或省略字段
 - revised 时只改用户指出的部分，其余条目原样保留，不要顺手重写整篇
 - 用户说「把第 N 条改成…」时，只动那一条，其他字段逐字保留
+- 用户在回答某条歧义（如「关于 X，我确认选择 Y」）时：把该条从 ambiguities 中移除，把结论写入 assumptions，并同步调整受影响的业务规则、验收标准与任务；其余未回答的歧义逐字保留
+- 所有歧义都确认完时，ambiguities 输出空数组
 - revised 时同时更新 diagrams，保持图与文字一致；如果只是回答问题，diagrams 可省略
 - 继续保持 R1-R4：推断标注 [推断]、验收标准可测、任务单一动作、隐性工作量必列
 - 不要臆造项目里不存在的模块或接口
