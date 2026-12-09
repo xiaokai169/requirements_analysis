@@ -33,12 +33,67 @@ export default function ChatPanel({ record }: Props): JSX.Element {
   }
 
   const ambiguities = record.analysis?.ambiguities ?? []
+  // 本地暂存的选择：point -> 选中的选项；自定义输入优先于选项
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [customs, setCustoms] = useState<Record<string, string>>({})
 
-  /** 直接在对话里回答某条歧义，让模型据此更新文档 */
-  const answerAmbiguity = (point: string, option: string): void => {
+  /** 某一项的最终答案：手填内容优先，其次才是勾选的选项 */
+  const answerOf = (point: string): string => (customs[point]?.trim() || answers[point] || '').trim()
+  const selected = ambiguities.filter((item) => answerOf(item.point).length > 0)
+  const selectedCount = selected.length
+
+  /** 点选项只做本地勾选/改选/取消，不直接发送 */
+  const toggleAnswer = (point: string, option: string): void => {
     if (chatStatus === 'running') return
+    // 选了选项就清掉该项的手填内容，避免两者冲突
+    setCustoms((prev) => {
+      if (!(point in prev)) return prev
+      const next = { ...prev }
+      delete next[point]
+      return next
+    })
+    setAnswers((prev) => {
+      if (prev[point] === option) {
+        const next = { ...prev }
+        delete next[point]
+        return next
+      }
+      return { ...prev, [point]: option }
+    })
+  }
+
+  /** 手动输入答案：清掉该项的选项勾选，避免两者冲突 */
+  const setCustomAnswer = (point: string, value: string): void => {
+    setCustoms((prev) => ({ ...prev, [point]: value }))
+    setAnswers((prev) => {
+      if (!(point in prev)) return prev
+      const next = { ...prev }
+      delete next[point]
+      return next
+    })
+  }
+
+  /** 一键选中每条歧义的第一项，便于快速全部确认 */
+  const selectRecommended = (): void => {
+    if (chatStatus === 'running') return
+    const next: Record<string, string> = {}
+    for (const item of ambiguities) {
+      if (item.options.length > 0) next[item.point] = item.options[0]
+    }
+    setCustoms({})
+    setAnswers(next)
+  }
+
+  /** 把所有已选项合并成一条消息提交，模型据此一次性更新文档 */
+  const submitAnswers = (): void => {
+    if (chatStatus === 'running' || selectedCount === 0) return
+    const lines = selected.map((item, index) => `${index + 1}. 「${item.point}」→ ${answerOf(item.point)}`)
+    setAnswers({})
+    setCustoms({})
     void sendMessage(
-      `关于「${point}」，我确认选择：${option}。请据此更新分析结果：把这条歧义视为已确认并移除，把结论写入 assumptions，同时调整受影响的业务规则、验收标准与任务；其他未确认的歧义保持不变。`
+      `我在文档的待确认问题中确认了以下 ${lines.length} 项：\n${lines.join('\n')}\n` +
+        `请据此更新分析结果：把这些已确认的歧义从 ambiguities 中移除，结论写入 assumptions，` +
+        `并同步调整受影响的业务规则、验收标准与任务；未确认的歧义保持不变。`
     )
   }
 
@@ -105,31 +160,66 @@ export default function ChatPanel({ record }: Props): JSX.Element {
 
       {ambiguities.length > 0 && (
         <div className="border-t border-line px-2.5 py-2">
-          <div className="mb-1 flex items-center gap-1 text-[10px] text-content-muted">
-            <HelpCircle size={11} />
-            待确认 {ambiguities.length} 项，点选项即回答
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 text-[10px] text-content-muted">
+              <HelpCircle size={11} />
+              待确认 {ambiguities.length} 项，可勾选或直接输入
+            </div>
+            <button
+              className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-content-muted hover:border-accent hover:text-accent disabled:opacity-40"
+              disabled={chatStatus === 'running'}
+              onClick={selectRecommended}
+            >
+              全选首项
+            </button>
           </div>
-          <div className="max-h-[132px] space-y-1.5 overflow-y-auto pr-0.5">
-            {ambiguities.slice(0, 4).map((item, index) => (
-              <div key={`${item.point}-${index}`}>
+          <div className="max-h-[180px] space-y-1.5 overflow-y-auto pr-0.5">
+            {ambiguities.map((item, index) => (
+              <div key={`${index}-${item.point}`}>
                 <div className="line-clamp-2 text-[11px] leading-4 text-content">
                   {index + 1}. {item.point}
                 </div>
                 <div className="mt-0.5 flex flex-wrap gap-1">
-                  {item.options.map((option) => (
-                    <button
-                      key={option}
-                      className="rounded-full border border-line px-1.5 py-0.5 text-[10px] text-content-muted hover:border-accent hover:text-accent disabled:opacity-40"
-                      disabled={chatStatus === 'running'}
-                      onClick={() => answerAmbiguity(item.point, option)}
-                    >
-                      {option}
-                    </button>
-                  ))}
+                  {item.options.map((option) => {
+                    const active = answers[item.point] === option
+                    return (
+                      <button
+                        key={option}
+                        className={`rounded-full border px-1.5 py-0.5 text-[10px] disabled:opacity-40 ${
+                          active
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-line text-content-muted hover:border-accent hover:text-accent'
+                        }`}
+                        disabled={chatStatus === 'running'}
+                        onClick={() => toggleAnswer(item.point, option)}
+                      >
+                        {option}
+                      </button>
+                    )
+                  })}
                 </div>
+                <input
+                  className="mt-1 w-full rounded border border-line bg-surface-muted px-1.5 py-0.5 text-[10px] leading-4 text-content outline-none placeholder:text-content-muted focus:border-accent disabled:opacity-40"
+                  placeholder="都不是？直接输入你的答案"
+                  value={customs[item.point] ?? ''}
+                  disabled={chatStatus === 'running'}
+                  onChange={(e) => setCustomAnswer(item.point, e.target.value)}
+                />
               </div>
             ))}
           </div>
+          {selectedCount > 0 && (
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <span className="text-[10px] text-content-muted">已选 {selectedCount} 项</span>
+              <button
+                className="rounded bg-accent px-2 py-1 text-[10px] text-white hover:opacity-90 disabled:opacity-40"
+                disabled={chatStatus === 'running'}
+                onClick={submitAnswers}
+              >
+                提交这 {selectedCount} 项确认
+              </button>
+            </div>
+          )}
         </div>
       )}
 
