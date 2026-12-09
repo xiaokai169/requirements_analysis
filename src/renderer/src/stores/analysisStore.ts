@@ -48,6 +48,10 @@ interface AnalysisState {
   sendMessage: (text: string) => Promise<void>
   cancelChat: () => void
   handleChatEvent: (event: ChatStreamEvent) => void
+  /** 确认对话里的一轮改动，写入文档 */
+  applyRevision: (messageId: string) => Promise<void>
+  /** 放弃对话里的一轮改动，文档保持不变 */
+  discardRevision: (messageId: string) => Promise<void>
   /** 生成页面说明型原型 */
   generatePrototype: () => Promise<void>
   /** 生成单文件 HTML 原型，成功后自动用默认浏览器打开 */
@@ -295,36 +299,61 @@ export const useAnalysisStore = create<AnalysisState>()((set, get) => ({
 
     // done
     const result = event.result
-    const revised = result.status === 'revised' && result.analysis
+    const revised = result.status === 'revised'
+    // 修订结果先挂在消息里，等用户点「确认使用」才写入文档
     set({
       chatStatus: 'idle',
       chatRequestId: null,
       chatStage: '',
       chatReceived: 0,
       messages: result.messages,
-      current:
-        current && revised
-          ? {
-              ...current,
-              analysis: result.analysis,
-              issues: result.issues ?? current.issues,
-              markdown: result.markdown ?? current.markdown,
-              diagrams: result.diagrams ?? current.diagrams,
-              // 分析改过之后旧原型不再对应
-              prototype: undefined,
-              messages: result.messages
-            }
-          : current
-            ? { ...current, messages: result.messages }
-            : current
+      current: current ? { ...current, messages: result.messages } : current
     })
 
     if (revised) {
-      useUIStore.getState().toast('success', '分析已按你的要求更新')
+      useUIStore.getState().toast('info', '本轮改动待确认，确认后才会写入文档')
     } else if (result.status === 'insufficient') {
       useUIStore.getState().toast('info', '还需要补充一些信息')
     }
     get().loadHistory()
+  },
+
+  /** 确认某轮改动：写入文档并重新渲染 */
+  applyRevision: async (messageId) => {
+    const { current } = get()
+    if (!current) return
+
+    try {
+      const result = await window.agent.requirement.applyChatRevision(current.id, messageId)
+      if (!result.ok || !result.record) {
+        useUIStore.getState().toast('error', '应用改动失败', result.error)
+        return
+      }
+      set({ current: result.record, messages: result.record.messages ?? [] })
+      useUIStore.getState().toast('success', '改动已应用到文档')
+      get().loadHistory()
+    } catch (error) {
+      useUIStore.getState().toast('error', '应用改动失败', (error as Error).message)
+    }
+  },
+
+  /** 放弃某轮改动：文档保持不变 */
+  discardRevision: async (messageId) => {
+    const { current } = get()
+    if (!current) return
+
+    try {
+      const result = await window.agent.requirement.discardChatRevision(current.id, messageId)
+      if (!result.ok || !result.record) {
+        useUIStore.getState().toast('error', '放弃改动失败', result.error)
+        return
+      }
+      set({ current: result.record, messages: result.record.messages ?? [] })
+      useUIStore.getState().toast('info', '已放弃本轮改动')
+      get().loadHistory()
+    } catch (error) {
+      useUIStore.getState().toast('error', '放弃改动失败', (error as Error).message)
+    }
   },
 
   /** 生成原型说明：同步等待，成功后把结果写回当前记录 */

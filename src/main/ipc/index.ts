@@ -10,9 +10,11 @@ import { clearHistory, getHistory, listHistory, removeHistory } from '../service
 import { checkForUpdate, downloadUpdate, installUpdate } from '../services/updater'
 import {
   analyzeRequirement,
+  applyChatRevision,
   cancelAnalysis,
   cancelChat,
   chatWithAnalysis,
+  discardChatRevision,
   fetchModels,
   generatePrototype,
   generatePrototypeHtml,
@@ -107,6 +109,14 @@ export function registerIpc(): void {
   })
 
   ipcMain.on(IPC.chatCancel, (_event, requestId: string) => cancelChat(requestId))
+
+  // 对话改动：确认后写入文档，放弃则保持原样
+  ipcMain.handle(IPC.chatRevisionApply, (_event, recordId: string, messageId: string) =>
+    applyChatRevision(recordId, messageId)
+  )
+  ipcMain.handle(IPC.chatRevisionDiscard, (_event, recordId: string, messageId: string) =>
+    discardChatRevision(recordId, messageId)
+  )
 
   // ---------- 原型说明：基于已确认的分析生成页面说明 ----------
   ipcMain.handle(IPC.prototypeGenerate, (_event, recordId: string) => generatePrototype(recordId))

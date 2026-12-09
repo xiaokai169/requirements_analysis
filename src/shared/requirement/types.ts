@@ -299,10 +299,17 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   createdAt: string
-  /** 该轮是否更新了分析结果 */
+  /** 该轮是否产出了分析改动（尚未写入文档） */
   revised?: boolean
   /** 本轮具体改了哪些部分，用于在对话里体现变更 */
   changes?: string[]
+  /** 待确认的新分析：用户点「确认使用」后才会写入文档 */
+  pending?: {
+    analysis: RequirementAnalysis
+    diagrams?: DiagramSpec[]
+  }
+  /** 待确认改动的最终去向 */
+  revisionState?: 'applied' | 'discarded'
 }
 
 /** 一次对话请求 */

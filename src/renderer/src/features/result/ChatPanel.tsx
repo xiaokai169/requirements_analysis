@@ -17,6 +17,8 @@ export default function ChatPanel({ record }: Props): JSX.Element {
   const chatReceived = useAnalysisStore((s) => s.chatReceived)
   const sendMessage = useAnalysisStore((s) => s.sendMessage)
   const cancelChat = useAnalysisStore((s) => s.cancelChat)
+  const applyRevision = useAnalysisStore((s) => s.applyRevision)
+  const discardRevision = useAnalysisStore((s) => s.discardRevision)
 
   const [input, setInput] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
@@ -33,6 +35,7 @@ export default function ChatPanel({ record }: Props): JSX.Element {
   }
 
   const ambiguities = record.analysis?.ambiguities ?? []
+  const hasPendingRevision = messages.some((message) => message.pending)
   // 本地暂存的选择：point -> 选中的选项；自定义输入优先于选项
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [customs, setCustoms] = useState<Record<string, string>>({})
@@ -128,14 +131,39 @@ export default function ChatPanel({ record }: Props): JSX.Element {
           ) : (
             <div key={message.id} className="rounded-lg border border-line bg-surface-muted px-2.5 py-2">
               <p className="whitespace-pre-wrap text-[12px] leading-5 text-content">{message.content}</p>
-              {message.revised && (
-                <span className="mt-1.5 inline-block rounded bg-success/15 px-1.5 py-0.5 text-[10px] text-success">
-                  已更新分析结果
-                </span>
+
+              {message.pending && (
+                <div className="mt-1.5 rounded-md border border-warning bg-surface px-2 py-1.5">
+                  <div className="text-[10px] font-medium text-warning">本轮改动 · 待确认</div>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {(message.changes ?? ['分析内容已更新']).map((change, index) => (
+                      <li key={index} className="text-[10px] leading-4 text-content">
+                        · {change}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-1.5 flex gap-1.5">
+                    <button
+                      className="rounded bg-accent px-2 py-0.5 text-[10px] text-white hover:opacity-90"
+                      onClick={() => void applyRevision(message.id)}
+                    >
+                      确认使用
+                    </button>
+                    <button
+                      className="rounded border border-line px-2 py-0.5 text-[10px] text-content-muted hover:border-danger hover:text-danger"
+                      onClick={() => void discardRevision(message.id)}
+                    >
+                      放弃
+                    </button>
+                  </div>
+                </div>
               )}
-              {message.changes && message.changes.length > 0 && (
+
+              {!message.pending && message.changes && message.changes.length > 0 && (
                 <div className="mt-1.5 rounded-md border border-line bg-surface px-2 py-1.5">
-                  <div className="text-[10px] font-medium text-content-muted">本轮改动</div>
+                  <div className="text-[10px] font-medium text-content-muted">
+                    {message.revisionState === 'applied' ? '已应用的改动' : '本轮改动'}
+                  </div>
                   <ul className="mt-0.5 space-y-0.5">
                     {message.changes.map((change, index) => (
                       <li key={index} className="text-[10px] leading-4 text-content">
@@ -144,6 +172,17 @@ export default function ChatPanel({ record }: Props): JSX.Element {
                     ))}
                   </ul>
                 </div>
+              )}
+
+              {message.revisionState === 'applied' && (
+                <span className="mt-1.5 inline-block rounded bg-success/15 px-1.5 py-0.5 text-[10px] text-success">
+                  已应用到文档
+                </span>
+              )}
+              {message.revisionState === 'discarded' && (
+                <span className="mt-1.5 inline-block rounded bg-surface px-1.5 py-0.5 text-[10px] text-content-muted">
+                  已放弃本次改动
+                </span>
               )}
             </div>
           )
@@ -224,6 +263,11 @@ export default function ChatPanel({ record }: Props): JSX.Element {
       )}
 
       <div className="border-t border-line px-2.5 py-2">
+        {hasPendingRevision && (
+          <div className="mb-1.5 rounded border border-warning px-1.5 py-0.5 text-[10px] leading-4 text-warning">
+            有未确认的改动，继续讨论会取代它
+          </div>
+        )}
         <div className="mb-1.5 flex flex-wrap gap-1.5">
           {QUICK_QUESTIONS.map((question) => (
             <button

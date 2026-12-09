@@ -42,6 +42,10 @@ const api: RequirementAgentApi = {
     chat: (request, requestId) => ipcRenderer.invoke(IPC.chat, request, requestId),
     cancelChat: (requestId) => ipcRenderer.send(IPC.chatCancel, requestId),
     onChatEvent: (cb) => subscribe(IPC.chatEvent, cb),
+    applyChatRevision: (recordId, messageId) =>
+      ipcRenderer.invoke(IPC.chatRevisionApply, recordId, messageId),
+    discardChatRevision: (recordId, messageId) =>
+      ipcRenderer.invoke(IPC.chatRevisionDiscard, recordId, messageId),
     generatePrototype: (recordId) => ipcRenderer.invoke(IPC.prototypeGenerate, recordId),
     generatePrototypeHtml: (recordId) => ipcRenderer.invoke(IPC.prototypeGenerateHtml, recordId),
     openPrototypeHtml: (recordId) => ipcRenderer.invoke(IPC.prototypeOpenHtml, recordId),

@@ -49,6 +49,8 @@ export const IPC = {
   chat: 'requirement:chat',
   chatCancel: 'requirement:chat-cancel',
   chatEvent: 'requirement:chat-event',
+  chatRevisionApply: 'requirement:apply-revision',
+  chatRevisionDiscard: 'requirement:discard-revision',
   // 已有项目
   projectPickDirectory: 'project:pick-directory',
   // 参考文件
@@ -112,6 +114,16 @@ export interface RequirementAgentApi {
     chat(request: ChatRequest, requestId: string): Promise<{ started: boolean; error?: string }>
     cancelChat(requestId: string): void
     onChatEvent(cb: (event: ChatStreamEvent) => void): () => void
+    /** 确认对话里的一轮改动，写入文档 */
+    applyChatRevision(
+      recordId: string,
+      messageId: string
+    ): Promise<{ ok: boolean; record?: AnalysisRecord; error?: string }>
+    /** 放弃对话里的一轮改动，文档保持不变 */
+    discardChatRevision(
+      recordId: string,
+      messageId: string
+    ): Promise<{ ok: boolean; record?: AnalysisRecord; error?: string }>
     /** 生成页面说明型原型，返回更新后的记录 */
     generatePrototype(recordId: string): Promise<{ ok: boolean; record?: AnalysisRecord; error?: string }>
     /** 生成单文件 HTML 原型，返回文件路径 */

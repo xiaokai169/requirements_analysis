@@ -565,31 +565,34 @@ export async function chatWithAnalysis(
       content: request.message,
       createdAt: now
     }
+    const willRevise = reply.status === 'revised'
+    // 新一轮修订会取代此前尚未确认的改动，避免多个版本互相冲突
+    const baseMessages = (record.messages ?? []).map((message) =>
+      willRevise && message.pending
+        ? { ...message, pending: undefined, revisionState: 'discarded' as const }
+        : message
+    )
     const assistantMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'assistant',
       content: reply.reply,
       createdAt: new Date().toISOString(),
-      revised: reply.status === 'revised',
+      revised: willRevise,
       // 把本轮实际改动算出来，对话里直接展示
       changes:
         reply.status === 'revised' && record.analysis
           ? diffAnalysis(record.analysis, reply.analysis)
+          : undefined,
+      // 修订结果先挂为待确认，用户点「确认使用」后才写入文档
+      pending:
+        reply.status === 'revised'
+          ? { analysis: reply.analysis, diagrams: diagrams.length > 0 ? diagrams : record.diagrams }
           : undefined
     }
-    const nextMessages = [...(record.messages ?? []), userMessage, assistantMessage]
+    const nextMessages = [...baseMessages, userMessage, assistantMessage]
 
-    const updated: AnalysisRecord = {
-      ...record,
-      analysis: reply.status === 'revised' ? reply.analysis : record.analysis,
-      issues: reply.status === 'revised' ? issues : record.issues,
-      markdown: reply.status === 'revised' ? markdown : record.markdown,
-      diagrams:
-        reply.status === 'revised' ? (diagrams.length > 0 ? diagrams : record.diagrams) : record.diagrams,
-      // 分析被改写后，旧原型不再对应，需要重新生成
-      prototype: reply.status === 'revised' ? undefined : record.prototype,
-      messages: nextMessages
-    }
+    // 注意：这里只保存对话，不修改 analysis / markdown，改动等用户确认
+    const updated: AnalysisRecord = { ...record, messages: nextMessages }
     saveHistory(updated)
 
     sendChat(sender, {
@@ -797,6 +800,68 @@ export async function openPrototypeHtml(
 
   const error = await shell.openPath(filePath)
   return error ? { ok: false, error } : { ok: true }
+}
+
+// ---------- 对话改动的确认 / 放弃 ----------
+
+/** 把对话里待确认的改动写入文档：重新校验、重渲染 Markdown 后保存 */
+export function applyChatRevision(
+  recordId: string,
+  messageId: string
+): { ok: true; record: AnalysisRecord } | { ok: false; error: string } {
+  const record = getHistory(recordId)
+  if (!record) return { ok: false, error: '记录不存在，可能已被删除' }
+
+  const target = (record.messages ?? []).find((message) => message.id === messageId)
+  if (!target?.pending) return { ok: false, error: '这条改动已失效，请重新讨论生成' }
+
+  const analysis = target.pending.analysis
+  const depth = record.input.depth ?? 'standard'
+  const existingProject = (record.input.project_context?.projects?.length ?? 0) > 0
+  const issues = validateAnalysis(analysis, depth, { existingProject })
+  const diagrams =
+    target.pending.diagrams && target.pending.diagrams.length > 0
+      ? target.pending.diagrams
+      : record.diagrams
+  const messages = (record.messages ?? []).map((message) =>
+    message.id === messageId
+      ? { ...message, pending: undefined, revisionState: 'applied' as const }
+      : message
+  )
+
+  const updated: AnalysisRecord = {
+    ...record,
+    analysis,
+    issues,
+    markdown: renderAnalysisMarkdown(analysis, record.input, record.meta, issues),
+    diagrams,
+    // 分析变了，旧原型不再对应
+    prototype: undefined,
+    messages
+  }
+  saveHistory(updated)
+  return { ok: true, record: updated }
+}
+
+/** 放弃某条待确认改动：文档保持原样，仅在对话里标记已放弃 */
+export function discardChatRevision(
+  recordId: string,
+  messageId: string
+): { ok: true; record: AnalysisRecord } | { ok: false; error: string } {
+  const record = getHistory(recordId)
+  if (!record) return { ok: false, error: '记录不存在，可能已被删除' }
+
+  let found = false
+  const messages = (record.messages ?? []).map((message) => {
+    if (message.id !== messageId) return message
+    found = true
+    return { ...message, pending: undefined, revisionState: 'discarded' as const }
+  })
+  if (!found) return { ok: false, error: '消息不存在，可能已被删除' }
+
+  const updated: AnalysisRecord = { ...record, messages }
+  saveHistory(updated)
+  return { ok: true, record: updated }
 }
 
 // ---------- 手动编辑分析结果 ----------
